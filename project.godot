@@ -1,0 +1,36 @@
+config_version=5
+
+[application]
+
+config/name="Чёрная Икона"
+config/version="0.2.0"
+config/quit_on_go_back=false
+run/main_scene="res://game/main.tscn"
+boot_splash/show_image=true
+boot_splash/image="res://art/splash.png"
+boot_splash/fullsize=true
+boot_splash/use_filter=true
+boot_splash/bg_color=Color(0.047, 0.035, 0.027, 1)
+config/icon="res://art/icon.png"
+config/use_custom_user_dir=true
+config/custom_user_dir_name="BlackIcon"
+config/features=PackedStringArray("4.5", "GL Compatibility")
+
+[display]
+
+window/size/viewport_width=1280
+window/size/viewport_height=720
+window/stretch/mode="canvas_items"
+window/stretch/aspect="expand"
+window/handheld/orientation=4
+
+[debug]
+
+gdscript/warnings/inference_on_variant=0
+
+[rendering]
+
+renderer/rendering_method="gl_compatibility"
+renderer/rendering_method.mobile="gl_compatibility"
+textures/vram_compression/import_etc2_astc=true
+environment/defaults/default_clear_color=Color(0.047, 0.035, 0.027, 1)

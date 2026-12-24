@@ -1,0 +1,9 @@
+.godot/
+/android/
+build/
+dist/
+*.log
+*.keystore
+*.jks
+export_credentials.cfg
+__pycache__/
