@@ -327,13 +327,13 @@ func draw_intent_scroll(r: Rect2, text: String, icon_name := "", icon_val := "",
 		draw_symbol(icon_name, Vector2(sx + isz * 0.5, cy), isz * 0.52, Color.WHITE)
 		sx += isz + 3.0
 		if icon_val != "":
-			pen(font_title, Vector2(sx + 1, cy + 6 + 1), icon_val, HORIZONTAL_ALIGNMENT_LEFT, -1, fsize + 3, Color(0, 0, 0, 0.9))
-			pen(font_title, Vector2(sx, cy + 6), icon_val, HORIZONTAL_ALIGNMENT_LEFT, -1, fsize + 3, Color("ff9e92"))
+			pen(font_title, Vector2(sx + 1, cy + sit(fsize) + 1), icon_val, HORIZONTAL_ALIGNMENT_LEFT, -1, fsize + 3, Color(0, 0, 0, 0.9))
+			pen(font_title, Vector2(sx, cy + sit(fsize)), icon_val, HORIZONTAL_ALIGNMENT_LEFT, -1, fsize + 3, Color("ff9e92"))
 			sx += vw + 8.0
-		pen(font_body, Vector2(sx + 1, cy + 5 + 1), text, HORIZONTAL_ALIGNMENT_LEFT, -1, fsize, Color(0, 0, 0, 0.9))
-		pen(font_body, Vector2(sx, cy + 5), text, HORIZONTAL_ALIGNMENT_LEFT, -1, fsize, tcol)
+		pen(font_body, Vector2(sx + 1, cy + sit(fsize) + 1), text, HORIZONTAL_ALIGNMENT_LEFT, -1, fsize, Color(0, 0, 0, 0.9))
+		pen(font_body, Vector2(sx, cy + sit(fsize)), text, HORIZONTAL_ALIGNMENT_LEFT, -1, fsize, tcol)
 	else:
-		draw_centered_text(font_body, r.get_center() + Vector2(0, 5), text, fsize, tcol)
+		draw_centered_text(font_body, r.get_center() + Vector2(0, sit(fsize)), text, fsize, tcol)
 	grow = was
 
 # 3D Normal-Lit Embossed Crimson Beeswax Seal («Конец хода»)
@@ -443,6 +443,21 @@ func draw_centered_text(font: Font, pos: Vector2, text: String, size: int, col: 
 	if shadow:
 		pen(font, p + Vector2(1, 2), text, HORIZONTAL_ALIGNMENT_LEFT, -1, size, Color(0, 0, 0, 0.92 * col.a))
 	pen(font, p, text, HORIZONTAL_ALIGNMENT_LEFT, -1, size, col)
+
+# How far below the middle of a plate the baseline sits, so that the words look centred at any size
+func sit(px: int) -> float:
+	return big(px) * 0.31
+
+# One line in the middle of a plate, shrunk to its width
+func draw_on_plate(font: Font, plate: Rect2, text: String, size: int, col: Color) -> void:
+	text = say(text)
+	var was := grow
+	while touch and grow > 0.0 and wide(font, text, size).x > plate.size.x - 24.0:
+		grow = maxf(0.0, grow - 0.2)
+	while size > 12 and wide(font, text, size).x > plate.size.x - 14.0:
+		size -= 1
+	draw_centered_text(font, plate.get_center() + Vector2(0, sit(size)), text, size, col)
+	grow = was
 
 # One line that shrinks only when it would not grow
 func draw_fit_text(font: Font, pos: Vector2, text: String, size: int, room: float, col: Color) -> void:

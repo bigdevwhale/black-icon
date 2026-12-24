@@ -1268,7 +1268,7 @@ func _draw_pilgrim_screen() -> void:
 			draw_nine_slice(tex_slot, kr, 60.0, 10.0, Color(1.35, 1.25, 1.1) if hov else Color.WHITE)
 			if k == kit:
 				draw_rect(kr.grow(-5.0), Color(CRIMSON, 0.85))
-			draw_centered_text(font_title, kr.get_center() + Vector2(0, 7), ["I", "II"][k], 18, GOLD_BRIGHT if k == kit else (TEXT_CREAM if can else Color(TEXT_MUTED, 0.5)))
+			draw_centered_text(font_title, kr.get_center() + Vector2(0, sit(18)), ["I", "II"][k], 18, GOLD_BRIGHT if k == kit else (TEXT_CREAM if can else Color(TEXT_MUTED, 0.5)))
 
 	# The cards that set this pilgrim apart
 	var cards := _signature_cards(cls)
@@ -1291,7 +1291,7 @@ func _draw_pilgrim_screen() -> void:
 			draw_nine_slice(tex_slot, pr, 60.0, 10.0, Color(1.35, 1.25, 1.1) if hov else Color.WHITE)
 			if v == chosen_vow:
 				draw_rect(pr.grow(-5.0), Color(CRIMSON, 0.85))
-			draw_centered_text(font_title, pr.get_center() + Vector2(0, 7), str(v), 19, GOLD_BRIGHT if v == chosen_vow else TEXT_CREAM)
+			draw_centered_text(font_title, pr.get_center() + Vector2(0, sit(19)), str(v), 19, GOLD_BRIGHT if v == chosen_vow else TEXT_CREAM)
 		pen(font_body, Vector2(x + 376.0, 543.0), ["обычный поход", "чуть труднее", "свеча тает", "и Фобия в колоде", "и стражи в Обереге", "и почти без отдыха"][chosen_vow], HORIZONTAL_ALIGNMENT_LEFT, -1, 16, TEXT_CREAM)
 		if chosen_vow > 0:
 			var laws := ["", "враги крепче", "враги бьют больнее, каждый 3-й ход −1 Свет", "как обет 2, и Фобия в колоде с самого начала", "как обет 3, стражи и боссы с Оберегом, победы не лечат", "как обет 4, удары тяжелеют, отдых между актами вдвое короче"]
@@ -2171,7 +2171,7 @@ func _draw_battle_stage() -> void:
 					result = "−%d  ·  Гибель" % loss
 				draw_intent_scroll(Rect2(sc.x - 92, 196, 184, 38), result, "", "", false, 18)
 		var name := "%s  %d/%d" % [foe.name, int(foe.hp), int(foe.maxHp)]
-		draw_fit_text(font_title, Vector2(sc.x, 263), name, 20 if big else 18, hp_rect.size.x - 14.0, TEXT_CREAM)
+		draw_on_plate(font_title, hp_rect, name, 20 if big else 18, TEXT_CREAM)
 		var intent: Dictionary = replay.done[idx] if replay.get("done", {}).has(idx) else eng.enemy_intent(s, idx)
 		if not replay.is_empty() and replay.done.has(idx): # the blow has been struck, nothing is hidden any more
 			intent = intent.merged({"shrouded": false, "label": intent.name}, true)
@@ -2204,7 +2204,7 @@ func _draw_battle_stage() -> void:
 			var pos := Vector2(sc.x + (n - (status.size() - 1) * 0.5) * 52, 358)
 			draw_texture_rect(tex_stat_plate, Rect2(pos - Vector2(25, 12), Vector2(50, 24)), false)
 			draw_symbol(status[n].ic, pos - Vector2(11, 0), 8)
-			draw_centered_text(font_body, pos + Vector2(8, 5), status[n].val, 16, TEXT_CREAM)
+			draw_centered_text(font_body, pos + Vector2(8, sit(16)), status[n].val, 16, TEXT_CREAM)
 			if register_btn("open_term", Rect2(pos - Vector2(25, 12), Vector2(50, 24)), status[n].ic):
 				hint = FOE_STATUS[status[n].ic]
 	if not aim_path.is_empty() and thread_slack < 0.5:
@@ -2856,7 +2856,7 @@ func _draw_foe_sheet() -> void:
 	var fill := bar.grow(-5)
 	fill.size.x *= float(foe.hp) / float(foe.maxHp)
 	draw_rect(fill, Color("8c241b"))
-	draw_centered_text(font_title, bar.get_center() + Vector2(0, 6), "%d / %d ОЗ" % [int(foe.hp), int(foe.maxHp)], 18, TEXT_CREAM)
+	draw_on_plate(font_title, bar, "%d / %d ОЗ" % [int(foe.hp), int(foe.maxHp)], 18, TEXT_CREAM)
 
 	# Where the foe stands and what clings to it
 	var light := eng.get_zone_lighting(int(s.battle.candle), foe_slot)
@@ -2947,7 +2947,7 @@ func _draw_term_sheet() -> void:
 		if here or hov:
 			stain(cut(r, 7.0), Color(CRIMSON_BRIGHT, 0.28) if here else Color(GOLD, 0.14))
 		draw_symbol(LoreScript.TERMS[id].icon, Vector2(98.0, r.get_center().y), 8.0)
-		pen(font_title, Vector2(118.0, r.get_center().y + 6.0), LoreScript.TERMS[id].name, HORIZONTAL_ALIGNMENT_LEFT, 208.0, 17, GOLD_BRIGHT if here or hov else TEXT_CREAM)
+		pen(font_title, Vector2(118.0, r.get_center().y + sit(17)), LoreScript.TERMS[id].name, HORIZONTAL_ALIGNMENT_LEFT, 208.0, 17, GOLD_BRIGHT if here or hov else TEXT_CREAM)
 	draw_line(Vector2(336.0, 72.0), Vector2(336.0, 648.0), Color(GOLD_DIM, 0.5), 1.0)
 
 	var x := 384.0
