@@ -1744,13 +1744,14 @@ func _draw_fate_map() -> void:
 			draw_circle(sign_at, 12.0, Color("1d140d"))
 			draw_arc(sign_at, 12.0, 0, TAU, 24, GOLD_DIM if faded else GOLD, 1.4, true)
 			draw_symbol("thread" if land.tag == "blood" else ("eye" if land.tag == "dark" else "candle"), sign_at, 7.5)
-			var ink := Color("241911")
+			var ink := Color("1a110a")
 			if reach:
 				var tag_r := Rect2(c.x - 58.0, c.y + r + 3.0, 116.0, 24.0)
 				draw_nine_slice(tex_banner_intent, tag_r, 40.0, 12.0)
 				draw_centered_text(font_title, Vector2(c.x, c.y + r + 21.0), String(land.short), 16, GOLD_BRIGHT if sel else TEXT_CREAM)
 			else:
-				ink.a = 0.5 if faded else 0.95
+				ink.a = 0.74 if faded else 0.98
+				pen(font_title, Vector2(c.x - 60.0, c.y + r + 28.0), String(land.short), HORIZONTAL_ALIGNMENT_CENTER, 120.0, 18, Color(0.95, 0.87, 0.74, 0.36 if faded else 0.52))
 				pen(font_title, Vector2(c.x - 60.0, c.y + r + 27.0), String(land.short), HORIZONTAL_ALIGNMENT_CENTER, 120.0, 18, ink)
 
 	var boss := eng.boss_land(s)
@@ -1780,16 +1781,18 @@ func _draw_fate_map() -> void:
 	if s.get("tutorial", false) and String(s.get("tutStep", "")) == "fate_intro":
 		shown = {} # the lesson takes this place
 	var combo := shown_open and _is_combo(prev_belt, shown)
-	var panel := Rect2(cx - 420.0, 550.0, 840.0, 78.0)
+	var panel := Rect2(cx - 460.0, 534.0, 920.0, 96.0) if touch else Rect2(cx - 420.0, 550.0, 840.0, 78.0)
 	if not shown.is_empty():
 		draw_board(panel)
 		var about := String(shown.desc)
 		if not shown.get("foes", []).is_empty(): # who waits matters more than how the place looks
 			about = "%s. %s" % [eng.foe_names(shown.foes), tell(about).substr(maxi(0, tell(about).find("Reward" if lang == "en" else "Награда")))]
-		draw_wrapped_centered(font_body, Rect2(panel.position + Vector2(18, 7), Vector2(804, 42)), String(shown.name) + " · " + about, 17, TEXT_CREAM, 20.0)
-		if shown.has("comboText"):
-			draw_centered_text(font_body, Vector2(cx, panel.end.y - 12.0), "✦ " + String(shown.comboText), 16, Color("ffb3a6") if combo else TEXT_MUTED)
-	var go_r := Rect2(cx - 175.0, 638.0, 350.0, 52.0)
+		var has_combo := shown.has("comboText")
+		var desc_r := Rect2(panel.position + Vector2(22.0 if touch else 18.0, 8.0 if touch else 7.0), Vector2(panel.size.x - (44.0 if touch else 36.0), (50.0 if touch else 42.0) if has_combo else panel.size.y - (16.0 if touch else 14.0)))
+		draw_wrapped_centered(font_body, desc_r, String(shown.name) + " · " + about, 17, TEXT_CREAM, 20.0)
+		if has_combo:
+			draw_fit_text(font_body, Vector2(cx, panel.end.y - (14.0 if touch else 12.0)), "✦ " + String(shown.comboText), 15 if touch else 16, panel.size.x - 44.0, Color("ffb3a6") if combo else TEXT_MUTED)
+	var go_r := Rect2(cx - 190.0, 640.0, 380.0, 54.0) if touch else Rect2(cx - 175.0, 638.0, 350.0, 52.0)
 	draw_clasp_button(go_r, "Ступить · " + String(choices[sel_idx].name), true, true, register_btn("enter_land", go_r, sel_idx), 20 if String(choices[sel_idx].name).length() < 20 else 17)
 
 # ==================== 4. DIEGETIC BATTLE STAGE IN THE SKETE ====================
@@ -1990,14 +1993,14 @@ func _draw_deed(r: Rect2, title: String, effect: String, icon: String, primary: 
 		r.position.y += r.size.y * 0.5 - 16.0
 	var off := Color("7b7064")
 	var was := grow
-	while touch and grow > 0.0 and wide(font_title, title, 17).x > r.size.x - 64.0:
+	while touch and grow > 0.0 and wide(font_title, title, 17).x > r.size.x - 76.0:
 		grow = maxf(0.0, grow - 0.2)
 	var tw := wide(font_title, title, 17).x
 	draw_symbol(icon, Vector2(cx - tw * 0.5 - 3.0, r.position.y + 16.0), 8.0, Color.WHITE if can else Color(0.5, 0.5, 0.5))
 	draw_centered_text(font_title, Vector2(cx + 9.0, r.position.y + 22.0), title, 17, off if not can else (GOLD_BRIGHT if hov else TEXT_CREAM))
 	grow = was
 	if effect != "":
-		draw_fit_text(font_body, Vector2(cx, r.position.y + 40.0), effect, 16, r.size.x - 28.0, off if not can else GOLD)
+		draw_fit_text(font_body, Vector2(cx, r.position.y + 40.0), effect, 16, r.size.x - (52.0 if touch else 36.0), off if not can else GOLD)
 
 func _combat_sides(b: Dictionary, idx: int) -> String:
 	var hint := ""

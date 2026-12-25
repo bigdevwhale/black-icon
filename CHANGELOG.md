@@ -8,6 +8,17 @@ then close it like any HTML comment. A quiet release ends with "<!-- tg skip -->
 
 ## [Unreleased]
 
+## [0.3.1] - 2026-12-25
+
+Cleaner plates and clearer trails on a phone.
+
+- **Narrow buttons keep clear of their brass rivets** on a phone, in both Russian and English.
+- **The trail map on a phone:** more room between a land's description and the crimson trail gift, and clearer names under stops off your path.
+
+`BlackIcon.apk` is for Android 7.0 or later (arm64). `BlackIcon-windows.zip` is for 64-bit Windows: unpack it and run `BlackIcon.exe`.
+
+<!-- tg skip -->
+
 ## [0.3.0] - 2026-12-25
 
 Black Icon speaks English, and the first act bites back.

@@ -1033,6 +1033,16 @@ func _test_touch() -> void:
 	assert(ui.overlay == "" and ui.menu_mode == "")
 	ui._go_back()
 	assert(ui.menu_mode == "cover" and ui.has_saved_run())
+	# Narrow clasp buttons keep clear of both 22px brass rivets on a phone in Russian and English
+	for code in ["ru", "en"]:
+		ui.lang = code
+		for btn in [[176.0, "Иконостас", 17, 28.0], [166.0, "← К обложке", 16, 0.0], [214.0, "Обучение: Выкл", 16, 28.0], [132.0, "В меню", 16, 0.0]]:
+			ui.grow = 1.0
+			var word: String = ui.say(btn[1])
+			var px: int = ui._fit_clasp(Rect2(0, 0, btn[0], 56.0), word, btn[2], btn[3], 22.0)
+			assert(ui.wide(ui.font_title, word, px).x + float(btn[3]) <= float(btn[0]) - 54.0)
+		ui.grow = 1.0
+	ui.lang = "ru"
 	for pair in ui.TOUCH_WORDS:
 		assert(not String(pair[0]) in ui.say("— " + pair[0]))
 	ui.queue_free()

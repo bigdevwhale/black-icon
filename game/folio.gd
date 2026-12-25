@@ -329,6 +329,14 @@ func draw_board(r: Rect2, chosen := false, hovered := false, enabled := true) ->
 		mod = Color(0.5, 0.47, 0.45)
 	draw_nine_slice(tex_tile_red if chosen else tex_tile, r, 46.0, clampf(r.size.y * 0.24, 9.0, 24.0), mod)
 
+func _fit_clasp(r: Rect2, text: String, fsize: int, icon_span: float, md: float) -> int:
+	var room := r.size.x - md * 2.0 - (4.0 if r.size.x < 90.0 else (16.0 if icon_span > 0.0 else 12.0)) - icon_span
+	while touch and grow > 0.0 and wide(font_title, text, fsize).x > room:
+		grow = maxf(0.0, grow - 0.2)
+	while fsize > 12 and r.size.x >= 90.0 and wide(font_title, text, fsize).x > room:
+		fsize -= 1
+	return fsize
+
 # Textured Carved Crimson-Lacquer or Charred-Oak Button (9-slice preserving brass ends & rivets!)
 func draw_clasp_button(r: Rect2, text: String, primary: bool, enabled: bool, hovered: bool, fsize := 18, icon_name := "") -> void:
 	text = say(text)
@@ -344,21 +352,22 @@ func draw_clasp_button(r: Rect2, text: String, primary: bool, enabled: bool, hov
 
 	var sh_r := Rect2(r.position + Vector2(2, 5), r.size)
 	draw_colored_polygon(cut(sh_r, r.size.y * 0.32), Color(0, 0, 0, 0.72))
-	draw_nine_slice(tex, r, 56.0, minf(minf(r.size.y * 0.55, r.size.x * 0.24), 22.0 if touch else 999.0), mod)
+	var md := minf(minf(r.size.y * 0.55, r.size.x * 0.24), 22.0 if touch else 999.0)
+	draw_nine_slice(tex, r, 56.0, md, mod)
 
+	var isz := clampf(r.size.y * 0.48, 14.0, 22.0) if icon_name != "" else 0.0
+	var icon_span := isz + 6.0 if icon_name != "" else 0.0
 	var was := grow
-	while touch and grow > 0.0 and wide(font_title, text, fsize).x > r.size.x - (64.0 if icon_name != "" else 40.0):
-		grow = maxf(0.0, grow - 0.2)
+	fsize = _fit_clasp(r, text, fsize, icon_span, md)
 	if icon_name != "":
 		var tw := wide(font_title, text, fsize).x
-		var isz := clampf(r.size.y * 0.48, 14.0, 22.0)
-		var total := tw + isz + 6.0
-		var start_x := r.get_center().x - total * 0.5
+		var total := tw + icon_span
+		var start_x := r.get_center().x - total * 0.5 + 2.0
 		draw_symbol(icon_name, Vector2(start_x + isz * 0.5, r.get_center().y), isz * 0.5, Color.WHITE)
-		pen(font_title, Vector2(start_x + isz + 6.0 + 1.0, r.get_center().y + big(fsize) * 0.34 + 2.0), text, HORIZONTAL_ALIGNMENT_LEFT, -1, fsize, Color(0, 0, 0, 0.9))
-		pen(font_title, Vector2(start_x + isz + 6.0, r.get_center().y + big(fsize) * 0.34), text, HORIZONTAL_ALIGNMENT_LEFT, -1, fsize, tcol)
+		pen(font_title, Vector2(start_x + isz + 6.0 + 1.0, r.get_center().y + sit(fsize) + 2.0), text, HORIZONTAL_ALIGNMENT_LEFT, -1, fsize, Color(0, 0, 0, 0.9))
+		pen(font_title, Vector2(start_x + isz + 6.0, r.get_center().y + sit(fsize)), text, HORIZONTAL_ALIGNMENT_LEFT, -1, fsize, tcol)
 	else:
-		draw_centered_text(font_title, r.get_center() + Vector2(0, big(fsize) * 0.34), text, fsize, tcol)
+		draw_centered_text(font_title, r.get_center() + Vector2(0, sit(fsize)), text, fsize, tcol)
 	grow = was
 
 # Torn Deckle-Edge Birch-Bark / Blood-Stained Scroll EXCLUSIVELY for Enemy Intents & Non-Button Banners!
