@@ -110,6 +110,11 @@ func _test() -> void:
 	needle.seal = "blood"
 	eng.add_oklad(sewn, "paraskeva_needle")
 	assert(eng.card_cost(sewn, needle) == 1)
+	# Her first seam is free of surcharge, sewing a Chimera again is not, and no discount takes that one below 2.
+	var once := eng.stitch_cards(eng.make_card("bone_needle_jab"), eng.make_card("board_strike"), "", true)
+	var twice := eng.stitch_cards(once, eng.make_card("board_strike"), "", true)
+	assert(int(once.cost) == 1 and int(twice.cost) == 2)
+	assert(eng.card_cost(sewn, once) == 1 and eng.card_cost(sewn, twice) == 2)
 	var capped := eng.stitch_scaling(sewn, {"scaleStitches": 4}, 2)
 	for i in 6:
 		sewn.deck.append(needle.duplicate(true))
@@ -393,7 +398,8 @@ func _test() -> void:
 				var promised: Array = eng.land_foes(plan_run, int(plan_run.step), lane).duplicate()
 				assert(promised.is_empty() == not (kind in ["battle", "elite"]))
 				eng.choose_land(plan_run, 0)
-				if kind in ["battle", "elite"]:
+				if kind in ["battle", "elite"]: # and once passed, the map still shows who was fought there
+					assert(eng.land_foes(plan_run, int(plan_run.step) - 1, lane) == promised)
 					assert(plan_run.battle.zones.filter(func(z): return not z.is_empty()).map(func(z): return z.id) == promised)
 					plan_run.stats.battlesWon += 1
 				plan_run.battle = {}
@@ -419,6 +425,11 @@ func _test() -> void:
 	assert(int(eng.enemy_intent(price, 0).dmg) == calm_blow + Rules.ACT1_ATK and int(price.battle.zones[0].maxHp) > calm_hp)
 	# A player who has won before meets rougher ordinary fights there; elites and masters stay the same.
 	var grim_hp := int(price.battle.zones[0].maxHp)
+	# The very first pilgrimage is gentler.
+	price.firstRun = true
+	eng.start_battle(price, "normal", "", ["poludnitsa", "poludnitsa"])
+	assert(int(eng.enemy_intent(price, 0).dmg) == calm_blow + Rules.NOVICE_ATK and int(price.battle.zones[0].maxHp) < grim_hp)
+	price.firstRun = false
 	price.deepOpen = true
 	eng.start_battle(price, "normal", "", ["poludnitsa", "poludnitsa"])
 	assert(int(eng.enemy_intent(price, 0).dmg) == calm_blow + Rules.ACT1_ATK + Rules.VETERAN_ATK and int(price.battle.zones[0].maxHp) > grim_hp)
@@ -447,6 +458,7 @@ func _test() -> void:
 	ui.run_path = "res://build/test-run.json"
 	ui.meta_path = "res://build/test-meta.json"
 	root.add_child(ui)
+	ui.lang = "ru" # whatever the system speaks
 	ui.snd.muted = true
 	ui.meta.mastery = {}
 	ui.start_new_run(false)
@@ -637,10 +649,12 @@ func _test() -> void:
 	await _test_first_sight()
 	await _test_replay_ui()
 	await _test_touch()
+	await _test_english()
 	var talk = load("res://game/main.tscn").instantiate()
 	talk.run_path = "res://build/test-run.json"
 	talk.meta_path = "res://build/test-meta.json"
 	root.add_child(talk)
+	talk.lang = "ru" # whatever the system speaks
 	talk.snd.muted = true
 	talk.s = eng.create_run("stitcher")
 	talk.menu_mode = ""
@@ -925,6 +939,7 @@ func _test_touch() -> void:
 	ui.run_path = "res://build/test-touch-run.json"
 	ui.meta_path = "res://build/test-touch-meta.json"
 	root.add_child(ui)
+	ui.lang = "ru" # whatever the system speaks
 	ui.touch = true
 	ui.snd.muted = true
 	ui.tutorial_wanted = false
@@ -947,7 +962,12 @@ func _test_touch() -> void:
 	var spot: Vector2 = ui.hand_hitboxes[0].rect.get_center()
 	press.call(spot, true)
 	assert(ui.s.battle.hand.size() == 3)
+	assert(not ui._holding_card())
 	ui.finger_time -= 1.0 # held
+	ui.queue_redraw()
+	await process_frame
+	await process_frame
+	assert(ui._holding_card() and ui.held_felt) # the card is up, and only looked at
 	press.call(spot, false)
 	assert(ui.s.battle.hand.size() == 3 and int(ui.s.battle.ward) == 0)
 	press.call(spot, true)
@@ -955,13 +975,59 @@ func _test_touch() -> void:
 	assert(ui.s.battle.hand.size() == 2 and int(ui.s.battle.ward) > 0)
 	ui.queue_redraw()
 	await create_timer(1.2).timeout
+	# The slit between two cards is not dead, while the table above the hand stays free
+	var c0: Rect2 = ui.hand_hitboxes[0].rect
+	var c1: Rect2 = ui.hand_hitboxes[1].rect
+	assert(c1.position.x > c0.end.x + 2.0)
+	assert(ui._hand_at(ui._finger_spot(Vector2(c0.end.x + 1.0, c0.get_center().y))) == ui.hand_hitboxes[0].idx)
+	assert(ui._hand_at(ui._finger_spot(Vector2(c1.position.x - 1.0, c1.get_center().y))) == ui.hand_hitboxes[1].idx)
+	assert(ui._hand_at(ui._finger_spot(Vector2(c0.get_center().x, c0.position.y - 6.0))) == -1)
 	var foe: Vector2 = ui.enemy_rects[1].get_center()
 	var hp := int(ui.s.battle.zones[1].hp)
 	press.call(ui.hand_hitboxes[0].rect.get_center(), true)
+	ui.finger_time -= 1.0
 	slide.call(foe)
-	assert(ui.dragging_card)
+	assert(ui.dragging_card and not ui._holding_card()) # a held card can still be carried to a foe
+	assert(ui._foretold() is Array)
 	press.call(foe, false)
 	assert(ui.s.battle.hand.size() == 1 and int(ui.s.battle.zones[1].hp) < hp and not ui.dragging_card)
+	# On a phone the vows go one step at a time and stop at both ends
+	ui.menu_mode = "pilgrim"
+	ui.meta.runs = 3
+	ui.chosen_vow = 4
+	for step in [[1, 5], [1, 5], [0, 4]]:
+		ui.queue_redraw()
+		await process_frame
+		await process_frame
+		var pair: Array = ui.hitboxes.filter(func(h): return h.id == "set_vow")
+		assert(pair.size() == 2 and pair[0].rect.size.x >= 80.0)
+		var at: Vector2 = pair[step[0]].rect.get_center()
+		press.call(at, true)
+		press.call(at, false)
+		assert(ui.chosen_vow == step[1])
+	ui.menu_mode = ""
+	ui.queue_redraw()
+	await process_frame
+	await process_frame
+	# A near miss reaches the button, but never the costly ones; the slip is measured from the real touch
+	var plain := func(id: String) -> Rect2:
+		return ui.hitboxes.filter(func(h): return h.id == id)[0].rect
+	var seal: Rect2 = plain.call("end_turn")
+	var blood: Rect2 = plain.call("kindle_blood")
+	var snuff: Rect2 = plain.call("snuff_candle")
+	assert(blood.position.y - snuff.end.y >= 20.0)
+	assert(ui._button_at(ui._finger_spot(snuff.end + Vector2(8, -20))) == "snuff_candle")
+	assert(ui._button_at(ui._finger_spot(blood.end + Vector2(8, -10))) == "")
+	# The seal asks once while there is Will and a card for it
+	assert(int(ui.s.battle.will) > 0)
+	var turn := int(ui.s.battle.turn)
+	for tap in 2:
+		assert(int(ui.s.battle.turn) == turn and ui.replay.is_empty())
+		press.call(seal.get_center(), true)
+		press.call(seal.get_center(), false)
+	assert(not ui.replay.is_empty() or int(ui.s.battle.turn) > turn)
+	if not ui.replay.is_empty():
+		ui._finish_replay()
 	ui.overlay = "rulebook"
 	ui._go_back()
 	assert(ui.overlay == "" and ui.menu_mode == "")
@@ -977,6 +1043,7 @@ func _test_replay_ui() -> void:
 	ui.run_path = "res://build/test-replay-run.json"
 	ui.meta_path = "res://build/test-replay-meta.json"
 	root.add_child(ui)
+	ui.lang = "ru" # whatever the system speaks
 	ui.snd.muted = true
 	ui.tutorial_wanted = false
 	ui.meta.runs = 0
@@ -1009,8 +1076,33 @@ func _test_replay_ui() -> void:
 	ui._trigger_action("stitch_skip_heal", null) # no free healing at the counter
 	assert(ui.s.screen == "shop" and int(ui.s.silver) == 50 and int(ui.s.hp) == 20)
 
+	# A new Chimera waits for a touch: the first one hurries the needle, the second puts the card away.
+	ui.s.screen = "stitch"
+	ui.stitch_a = 0
+	ui.stitch_b = 1
+	ui._trigger_action("confirm_stitch", null)
+	assert(not ui.sew_card.is_empty())
+	ui._go_back()
+	assert(not ui.sew_card.is_empty())
+	ui._go_back()
+	assert(ui.sew_card.is_empty() and ui.menu_mode == "")
+
+	# A living pilgrimage is never erased without a question.
+	ui.save_state()
+	var living := String(ui.s.classId)
+	ui.chosen_class_idx = 4
+	for ask in ["start_run", "start_tutorial_run"]:
+		ui._trigger_action(ask, null)
+		assert(ui.overlay == "abandon" and ui.eng.load_json(ui.run_path).classId == living)
+		ui._trigger_action("close_overlay", null)
+		assert(ui.overlay == "" and ui.s.classId == living)
+	ui._trigger_action("start_run", null)
+	ui._trigger_action("abandon_run", false)
+	assert(ui.overlay == "" and ui.s.classId == "whisperer")
+
 	for way in ["dawn", "deep"]:
 		ui.start_new_run()
+		ui.s.oklads = [] # the omen may give a purse that takes two cards of a reward
 		ui.s.act = 3
 		ui.eng.start_battle(ui.s, "boss", ui.eng.boss_of(ui.s, 3))
 		ui.s.battle.zones = [{}, {}, {}]
@@ -1098,13 +1190,14 @@ func _test_kits() -> void:
 			assert(int(p.madness) >= Rules.FIT_LEFT and int(p.madness) < 50)
 		else:
 			assert(int(p.madness) == {20: 20, 45: 55, 55: 55 + Rules.IZ_PULL}[start])
-		assert(int(p.hp) == hp0 - (5 if start == 95 else 0) and int(seen.hp) == int(p.hp))
+		assert(int(p.hp) == hp0 - (Rules.FIT_HURT if start == 95 else 0) and int(seen.hp) == int(p.hp))
 
 func _test_first_sight() -> void:
 	var ui = load("res://game/main.tscn").instantiate()
 	ui.run_path = "res://build/test-tips-run.json"
 	ui.meta_path = "res://build/test-tips-meta.json"
 	root.add_child(ui)
+	ui.lang = "ru" # whatever the system speaks
 	ui.snd.muted = true
 	ui.tutorial_wanted = false
 	ui.meta.runs = 3
@@ -1148,3 +1241,67 @@ func _test_first_sight() -> void:
 			DirAccess.remove_absolute(ProjectSettings.globalize_path(f))
 	ui.queue_free()
 
+# Every Russian line has its English pair, and the language and the links work from the settings
+func _test_english() -> void:
+	var tongue = load("res://game/tongue.gd").new()
+	var cyr := RegEx.create_from_string("[А-Яа-яЁё]")
+	var quoted := RegEx.create_from_string("\"((?:[^\"\\\\]|\\\\.)*)\"")
+	var parsing := ["Порч", "Опал", "Фоби", "Вол", "Награда", "Чёрная Икона", "ru"] # words the code searches for, never drawn
+	var lacking := []
+	for file in ["engine", "discoveries", "mastery", "main", "data", "lore", "story"]:
+		for line in FileAccess.get_file_as_string("res://game/%s.gd" % file).split("\n"):
+			if line.strip_edges().begins_with("#"):
+				continue
+			for hit in quoted.search_all(line.get_slice(" # ", 0)):
+				var text: String = hit.get_string(1).c_unescape()
+				if cyr.search(text) != null and not tongue.words.has(text) and not text in parsing:
+					lacking.append(text)
+	assert(lacking.is_empty(), "No English for: %s" % [lacking])
+	var eng = load("res://game/engine.gd").new()
+	var run: Dictionary = eng.create_run("stitcher")
+	var prev := {}
+	for id in Data.CARDS:
+		var card: Dictionary = eng.make_card(id)
+		for one in ([card] if prev.is_empty() or card.isPhobia or prev.isPhobia else [card, eng.stitch_cards(prev, card)]):
+			for side in ([false] if one.isPhobia else [false, true]):
+				tongue.of(String((one.reverse if side else one.face).name))
+				for row in eng.effect_rows(run, one, side):
+					tongue.of(row[1])
+					tongue.of(" — " + String(row[2]))
+			tongue.of(String(one.lore))
+		prev = card
+	assert(tongue.missed.is_empty(), "Left in Russian: %s" % [tongue.missed])
+	assert(tongue.of("%d Порчи всем  ·  Тянет %d" % [4, 1]) == "4 Blight to all  ·  Draws 1")
+
+	var ui = load("res://game/main.tscn").instantiate()
+	ui.run_path = "res://build/test-lang-run.json"
+	ui.meta_path = "res://build/test-lang-meta.json"
+	root.add_child(ui)
+	ui.snd.muted = true
+	ui.menu_mode = "cover"
+	ui._trigger_action("open_settings", null)
+	for code in ["en", "ru", "en"]:
+		ui.queue_redraw()
+		await process_frame
+		await process_frame
+		var link: Array = ui.hitboxes.filter(func(h): return h.id == "open_link")
+		assert(link.size() == 5 and link.all(func(h): return String(h.payload).begins_with("https://")))
+		var pick: Array = ui.hitboxes.filter(func(h): return h.id == "set_lang" and h.payload == code)
+		ui._trigger_action(pick[0].id, pick[0].payload)
+		assert(ui.lang == code and ui.eng.load_json(ui.meta_path).settings.lang == code)
+		assert(ui.tell("Настройки") == ("Settings" if code == "en" else "Настройки"))
+	ui.touch = true
+	ui.said.clear()
+	for pair in ui.TOUCH_WORDS_EN: # each replacement still meets its line
+		var met := false
+		for key in tongue.words:
+			met = met or String(pair[0]) in String(tongue.words[key])
+		assert(met or String(pair[0]).to_lower() == "click", "No line says: %s" % pair[0])
+	for key in tongue.words:
+		var line: String = ui.tell(key)
+		for bad in ["right-click", "Right-click", "Hover", "hover", "Press F", "Space", " Esc"]:
+			assert(not bad in line, "A phone would say: %s" % line)
+	for f in [ui.run_path, ui.meta_path]:
+		if FileAccess.file_exists(f):
+			DirAccess.remove_absolute(ProjectSettings.globalize_path(f))
+	ui.queue_free()

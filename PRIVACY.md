@@ -8,13 +8,15 @@ Black Icon is a folk-horror card roguelike for Android and Windows. It is publis
 
 **Nothing.** Black Icon has no accounts, no analytics, no advertising and no crash reporting. On Android it asks for no permissions at all, not even internet access, so nothing you do in the game can reach us or anyone else.
 
+The StillCraft buttons in the settings open a link in Telegram or your browser, and only when you press them. The game sends nothing along but the link itself; what you write there is covered by the privacy policy of Telegram or GitHub.
+
 ## What stays on your device
 
 The game keeps the following only on your device (private app storage on Android, `%APPDATA%\BlackIcon` on Windows):
 
 - the run in progress;
 - your progress: runs and victories, mastery of the pilgrims, discoveries, the hints already shown;
-- your settings: volumes, full screen, tutorial.
+- your settings: volumes, vibration, language, full screen, tutorial.
 
 Android's cloud backup is turned off for the game, so this data is not copied to your Google account.
 
@@ -46,13 +48,15 @@ Questions: open an issue at <https://github.com/bigdevwhale/black-icon/issues>.
 
 **Ничего.** В игре нет аккаунтов, аналитики, рекламы и отчётов о сбоях. На Android она не запрашивает никаких разрешений, даже доступа в интернет, поэтому ничего из того, что вы делаете в игре, не может попасть ни к нам, ни к кому-то ещё.
 
+Кнопки StillCraft в настройках открывают ссылку в Telegram или браузере, и только когда вы их нажимаете. Кроме самой ссылки игра ничего не передаёт; к тому, что вы напишете там, относится политика Telegram или GitHub.
+
 ## Что хранится на устройстве
 
 Только на вашем устройстве (собственное хранилище приложения на Android, `%APPDATA%\BlackIcon` в Windows):
 
 - незаконченный поход;
 - прогресс: число походов и побед, мастерство путников, открытия, уже показанные подсказки;
-- настройки: громкость, весь экран, обучение.
+- настройки: громкость, вибрация, язык, весь экран, обучение.
 
 Облачное резервное копирование Android для игры отключено, поэтому эти данные не копируются в ваш аккаунт Google.
 

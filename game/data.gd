@@ -53,7 +53,7 @@ const CLASSES := [
 		"id": "stitcher", "name": "Красная Швея", "sub": "Веретенница узелковой крови",
 		"cell": Vector2i(1, 0), "suit": "blood", "hp": 66, "light": 3, "madness": 20,
 		"desc": "Сшивает расколотые иконы в могучие Химеры и связывает нечисть единой жильной нитью.",
-		"passive": "Начинает с Химерой за 2 Воли. Новые швы без наценки. Каждая сшитая карта даёт +2 Оберега.",
+		"passive": "Начинает с Химерой за 2 Воли. Первый шов карты без наценки. Каждая сшитая карта даёт +2 Оберега.",
 		"relic_name": "Костяное веретено", "tool": "Веретено", "deed": "нить, карта, Оберег",
 		"relic_desc": "Раз за бой: связать ВСЕХ врагов Алой Нитью (50% урона делится), вытянуть 1 карту и получить +6 Оберега.",
 		"deck": ["board_strike", "board_strike", "linen_ward", "iron_thimble", "red_towel", "red_thread_lash", "red_thread_lash", "bone_needle_jab", "widow_shroud"],
@@ -83,7 +83,7 @@ const CLASSES := [
 		"id": "whisperer", "name": "Шептунья", "sub": "Травница гиблых мхов",
 		"cell": Vector2i(1, 1), "suit": "swamp", "hp": 66, "light": 2, "madness": 25,
 		"desc": "Укрывает скит болотным туманом и проращивает сквозь врагов ядовитые споры во Тьме.",
-		"passive": "Тьма для неё своя: враги во Тьме не бьют сильнее и получают +2 лишней Порчи от ваших чар.",
+		"passive": "Тьма для неё своя: враги во Тьме не бьют сильнее и получают +1 лишнюю Порчу от ваших чар.",
 		"relic_name": "Пучок багульника", "tool": "Багульник", "deed": "5 Порчи всем, +1 Воля",
 		"relic_desc": "Раз за бой: 5 Порчи всем врагам, -1 Свет и +1 Воля.",
 		"deck": ["board_strike", "board_strike", "linen_ward", "linen_ward", "herb_knot", "marsh_spores", "marsh_spores", "black_dew_brew", "fog_veil", "witch_root"],
@@ -110,7 +110,7 @@ const KITS := {
 		"deck": ["board_strike", "board_strike", "linen_ward", "linen_ward", "gesso_board", "dark_varnish", "dark_varnish", "reverse_perspective", "mirror_gaze", "gold_leaf_stroke"]
 	},
 	"stitcher": {
-		"passive": "Шьёт без наценки Воли. Каждая сшитая карта даёт +2 Оберега.",
+		"passive": "Первый шов карты без наценки Воли. Каждая сшитая карта даёт +2 Оберега.",
 		"relic_name": "Портновские ножницы", "tool": "Ножницы", "deed": "сшить 2 карты, +1 карта",
 		"relic_desc": "Раз за бой: сшить две левые карты руки в Химеру на этот бой (с наценкой в 1 Волю) и вытянуть 1 карту. Начальной Химеры нет.",
 		"deck": ["board_strike", "board_strike", "linen_ward", "linen_ward", "bone_needle_jab", "board_strike", "skin_stitch", "red_thread_lash", "living_spool", "iron_thimble"],
@@ -518,7 +518,7 @@ const CARDS := {
 
 const OKLADS := [
 	{"id": "seven_eyes", "name": "Оклад Семи Очей", "desc": "Во Тьме ваши атаки бьют ×1.45 (мин. +4). Вплетает Боязнь тьмы.", "curse": "phobia_nycto"},
-	{"id": "paraskeva_needle", "name": "Игла Параскевы", "desc": "Сшитые Химеры стоят на 1 Волю меньше (но не меньше 1) и дают +4 к урону и оберегу."},
+	{"id": "paraskeva_needle", "name": "Игла Параскевы", "desc": "Сшитые Химеры стоят на 1 Волю меньше (но не меньше 1, а сшитые дважды — 2) и дают +4 к урону и оберегу."},
 	{"id": "black_ice_mirror", "name": "Осколок Зазеркалья", "desc": "На Изнанке первая карта в ход срабатывает ДВАЖДЫ! Вплетает Фобию «Двойник».", "curse": "phobia_mimic"},
 	{"id": "beeswax_heart", "name": "Восковое сердце", "desc": "Неиспользованная Воля даёт по +5 Оберега. Свет не падает ниже 1."},
 	{"id": "old_believer_crown", "name": "Венец Старовера", "desc": "+4 урона по врагам на Свету. В начале боя +1 Свет."},

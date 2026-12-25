@@ -64,11 +64,18 @@ const AIDE_HP := 0.85
 const AIDE_ATK := 2
 const DARK_ATK := 4
 const IZ_ATK := 3 # the price of the Reverse: every blow is this much harder there
+const FIT_HURT := 10 # HP a black fit takes
+const DARK_BLIGHT := 1 # extra Blight the Whisperer's spells leave on a foe in the dark
 const FIT_LEFT := 30 # Morok after a black fit: back on the Face for a while
 const IZ_PULL := 8 # and it pulls you deeper: Morok grows by this much at the end of every turn spent there
 # Act 1 stops being gentle once the first fight is won
-const ACT1_ATK := 2
-const ACT1_HP := 0.12
+const ACT1_ATK := 4
+const ACT1_HP := 0.30
+# The very first pilgrimage is spared most of that
+const NOVICE_ATK := 2
+const NOVICE_HP := 0.12
+const NOVICE_ELITE_HP := 1.15
+const NOVICE_ELITE_ATK := 3
 # ...and its ordinary fights are rougher still for a player who has already won a pilgrimage
 const VETERAN_ATK := 3
 const VETERAN_HP := 0.15
@@ -88,8 +95,8 @@ const CASE_WILL := 1 # the two-faced case: both sides at once are worth more tha
 const TEMPER := [0, 1, 3, 5, 6]
 const ELITE_TEMPER := 2 # and this much more from an elite
 const ELITE_SILVER := 38
-const ELITE1_HP := 1.15 # an elite of the first act is a risk to weigh, not a gift
-const ELITE1_ATK := 3
+const ELITE1_HP := 1.25 # an elite of the first act is a risk to weigh, not a gift
+const ELITE1_ATK := 4
 const PACK_GUARD := 0.7 # the Shepherd's share of a blow while his pack lives
 const HELM_ATK := 2 # the Helmsman: per card left in hand...
 const HELM_MAX := 6
@@ -176,9 +183,11 @@ func short_stem(title: String) -> String:
 	return parts[0] if parts.size() > 0 else title
 
 # The seam costs +1 Will over the dearer half; a free (0-cost) half joins without surcharge.
+# The Stitcher sews plain cards for nothing extra, but pays like everyone to sew a Chimera again.
 func chimera_cost(card_a: Dictionary, card_b: Dictionary, free_seam := false) -> int:
 	var hi := maxi(int(card_a.cost), int(card_b.cost))
-	if not free_seam and mini(int(card_a.cost), int(card_b.cost)) > 0:
+	var again: bool = card_a.get("stitched", false) or card_b.get("stitched", false)
+	if (again or not free_seam) and mini(int(card_a.cost), int(card_b.cost)) > 0:
 		hi += 1
 	return mini(MAX_CHIMERA_COST, hi)
 
@@ -299,8 +308,9 @@ func _plain_cost(s: Dictionary, card: Dictionary) -> int:
 		c -= 1
 	if card.stitched and has_oklad(s, "paraskeva_needle"):
 		c -= 1
-	# Discounts never make a paid Chimera free: a free one could be replayed endlessly.
-	return maxi(1 if card.stitched and int(card.cost) > 0 else 0, c)
+	# Discounts never make a paid Chimera free: a free one could be replayed endlessly. One sewn twice keeps 2 Will.
+	var least := mini(2 if int(card.get("stitchCount", 0)) > 1 else 1, int(card.cost)) if card.stitched else 0
+	return maxi(least, c)
 
 # Damage a needle gains from Chimeras in the deck ("extra" counts the card being resolved)
 func stitch_scaling(s: Dictionary, fx: Dictionary, extra := 0) -> int:
@@ -969,6 +979,9 @@ func choose_land(s: Dictionary, idx: int) -> void:
 			s.screen = "rest"
 		"event":
 			open_event(s, String(land.get("event", "")))
+	# The guided first fight stands where the map had settled another company: the map remembers who was really there
+	if land.has("lane") and String(land.kind) in ["battle", "elite"]:
+		s.map[int(s.step) - 1][int(land.lane)].foes = s.battle.zones.filter(func(z): return not z.is_empty()).map(func(z): return z.id)
 
 # Returns the name of the sealed card ("" if none)
 func seal_random_card(s: Dictionary, seal_id: String) -> String:
@@ -1013,9 +1026,9 @@ func fresh_set(sets: Array, met: Array) -> Array:
 func vow_attack(vow: int, act: int) -> int:
 	return int(VOW_ATK[vow]) + (act - 1) * int(VOW_ATK_GROW[vow])
 
-func build_foes(act: int, kind: String, boss_id: String, vow: int, met := [], fixed := [], grim := false, veteran := false) -> Array:
-	var scale := FOE_HP_MULT * (1.0 + (act - 1) * ACT_HP_STEP) * (1.0 + float(VOW_HP[vow])) * (1.0 + (ACT1_HP if grim else 0.0))
-	var act_atk := FOE_ATK_BONUS + (act - 1) * ACT_ATK_STEP + (ACT1_ATK if grim else 0)
+func build_foes(act: int, kind: String, boss_id: String, vow: int, met := [], fixed := [], grim := false, veteran := false, novice := false) -> Array:
+	var scale := FOE_HP_MULT * (1.0 + (act - 1) * ACT_HP_STEP) * (1.0 + float(VOW_HP[vow])) * (1.0 + ((NOVICE_HP if novice else ACT1_HP) if grim else 0.0))
+	var act_atk := FOE_ATK_BONUS + (act - 1) * ACT_ATK_STEP + ((NOVICE_ATK if novice else ACT1_ATK) if grim else 0)
 	var more_hp := 0.0
 	var more_atk := 0
 	if veteran and kind == "normal":
@@ -1031,8 +1044,8 @@ func build_foes(act: int, kind: String, boss_id: String, vow: int, met := [], fi
 		scale *= DEEP_HP
 		act_atk -= DEEP_ATK
 	if kind == "elite" and act == 1:
-		scale *= ELITE1_HP
-		act_atk += ELITE1_ATK
+		scale *= NOVICE_ELITE_HP if novice else ELITE1_HP
+		act_atk += NOVICE_ELITE_ATK if novice else ELITE1_ATK
 	var atk_bonus := act_atk + vow_attack(vow, act)
 	var ids := []
 	if kind == "boss":
@@ -1090,7 +1103,7 @@ func start_battle(s: Dictionary, kind: String, boss_id := "", company := []) -> 
 	var candle := int(s.baseLight) + (1 if has_oklad(s, "old_believer_crown") else 0)
 	var fixed: Array = FIRST_FIGHT if kind == "normal" and is_lesson(s) else company
 	var grim := int(s.act) == 1 and int(s.stats.battlesWon) > 0
-	var foes := build_foes(int(s.act), kind, boss_id, int(s.vow), s.get("metSets", []), fixed, grim, grim and bool(s.get("deepOpen", false)))
+	var foes := build_foes(int(s.act), kind, boss_id, int(s.vow), s.get("metSets", []), fixed, grim, grim and bool(s.get("deepOpen", false)), bool(s.get("firstRun", false)))
 	for z in foes:
 		if not z.is_empty():
 			if has_omen(s, "red_moon") or has_omen(s, "marked_road"):
@@ -1153,9 +1166,9 @@ func adjust_madness(s: Dictionary, delta: int) -> void:
 			if not s.battle.is_empty():
 				s.battle.log = "Чёрный припадок! Грехоед пьёт морок (+4 ОЗ)."
 		else:
-			s.hp = maxi(1, int(s.hp) - 5)
+			s.hp = maxi(1, int(s.hp) - FIT_HURT)
 			if not s.battle.is_empty():
-				s.battle.log = "Чёрный припадок! Свеча меркнет (-5 ОЗ)."
+				s.battle.log = "Чёрный припадок! Свеча меркнет (-10 ОЗ)."
 	elif not s.battle.is_empty() and was_iz != is_iznanka(s):
 		s.battle.log = "Карты перевернулись на ИЗНАНКУ!" if is_iznanka(s) else "Рассудок прояснился — карты на ЛИКЕ."
 
@@ -1339,7 +1352,7 @@ func apply_blight(s: Dictionary, slot: int, amt: int) -> void:
 		return
 	var tot := amt
 	if s.classId == "whisperer" and get_zone_lighting(int(b.candle), slot) == "dark":
-		tot += 2
+		tot += DARK_BLIGHT
 	b.zones[slot].blight = int(b.zones[slot].blight) + tot
 
 func on_exhaust(s: Dictionary) -> void:
@@ -2011,8 +2024,7 @@ func end_turn(s: Dictionary, report := {}) -> void:
 		foe = b.zones[idx]
 		if int(foe.blight) > 0:
 			foe.hp = maxi(0, int(foe.hp) - int(foe.blight))
-			if get_zone_lighting(int(b.candle), idx) != "dark":
-				foe.blight = maxi(0, int(foe.blight) - 1)
+			foe.blight = maxi(0, int(foe.blight) - 1)
 			if int(foe.hp) == 0:
 				if foe.id in ["self_burner", "sun_thief"]:
 					adjust_candle(s, 2)

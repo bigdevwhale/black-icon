@@ -12,7 +12,7 @@
 
 Pomorye, 1669. The sun has not risen over the White Sea for forty days. You walk to the cathedral where the Black Icon hangs, with a candle, a red thread and a deck of split icons.
 
-**The game is in Russian only.** No ads, no purchases, no internet.
+**In English and Russian;** the language is in the settings. No ads, no purchases, no internet.
 
 <p align="center">
 <img src="docs/screenshots/0-cover.jpg" width="270" alt="The cover">

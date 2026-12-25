@@ -87,8 +87,8 @@ func _init() -> void:
 		print("  %-14s | Побед: %2d/15" % [cls.name, wins])
 	print("Гибель бота: ", falls)
 	print("Итого побед бота: %d/90 | Сшито Химер: %d" % [total_wins, total_stitches])
-	# This pilgrim takes the first card offered and plays whatever fits: 7-17 wins of 90 over seeds, less than before cards mattered
-	assert(total_wins >= 5)
+	# This pilgrim takes the first card offered and plays whatever fits: 3-9 wins of 90 over seeds since act 1 got rougher (8-15 before)
+	assert(total_wins >= 2)
 	print("GODOT HEADLESS RULES & CAMPAIGN SIMULATION PASSED!")
 	quit(0)
 

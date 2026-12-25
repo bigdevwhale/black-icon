@@ -34,15 +34,69 @@ func big(px: int) -> int:
 	return px if not touch or px >= 32 else roundi(lerpf(px, px * 0.5 + 16.0, grow))
 
 func wide(font: Font, text: String, px: int) -> Vector2:
+	text = tell(text)
 	return font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, big(px))
 
 func pen(font: Font, pos: Vector2, text: String, align: HorizontalAlignment, width: float, px: int, col: Color) -> void:
+	text = tell(text)
 	var full := big(px)
 	while width > 0.0 and full > px and font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, full).x > width:
 		full -= 1
 	draw_string(font, pos, text, align, width, full, col)
 
+# The language of the screen: "ru" or "en". The game itself always thinks in Russian, see tongue.gd.
+var lang := "ru":
+	set(value):
+		lang = value
+		said.clear()
+		if lang == "en" and tongue == null:
+			tongue = load("res://game/tongue.gd").new()
+var tongue = null
+const TOUCH_WORDS_EN := [
+	["Hover the card over an enemy:", "Drag the card onto an enemy:"],
+	["Press F to see the other side of the whole hand, right-click for both sides of one card", "“Peek” shows the other side of the whole hand, the eye on a card shows both sides of one card"],
+	["Right-click or “Shine”", "The eye on a card or “Shine”"],
+	["Right-click or the eye on a card", "The eye on a card"],
+	["check your hand with a right-click", "check your hand with the eye on the cards"],
+	["check it with a right-click", "check it with the eye on the card"],
+	["Right-click shows both sides of a card", "The eye on a card shows both its sides"],
+	["Right-click the card", "Press the eye on the card"],
+	["Press F to see the other side", "“Peek” shows the other side"],
+	["Hover over a token", "Tap a token"],
+	["hover over any land", "tap any land"],
+	["Hover over an enemy", "Drag to an enemy"],
+	["Hover over a card", "Hold a card"],
+	[" Or use keys 1–8, and Tab to change the target.", ""],
+	["F or Esc to return", "“Return” is on the right"],
+	["return with F or Esc", "press “Return”"],
+	["Return with F or Esc", "Press “Return”"],
+	["Click or Space", "Tap"],
+	[" or press Space", ""],
+	[", R key.", "."],
+	["Click", "Tap"], ["click", "tap"],
+	[" [R]", ""], [" [F]", ""], [" [Esc]", ""], [" [F1]", ""], [" [F11]", ""]
+]
+
+# Every line on its way to the screen: in English when the player reads English, untouched otherwise
+func tell(text: String) -> String:
+	return say(text) if lang == "en" else text
+
+func _say_english(text: String) -> String:
+	if said.has(text):
+		return said[text]
+	if said.size() > 4000:
+		said.clear()
+	var words: String = tongue.of(text)
+	if touch and words != text:
+		words = "" if words == "Space" else words
+		for pair in TOUCH_WORDS_EN:
+			words = words.replace(pair[0], pair[1])
+	said[text] = words
+	return words
+
 func say(text: String) -> String:
+	if lang == "en":
+		return _say_english(text)
 	if not touch:
 		return text
 	if not said.has(text):
@@ -290,10 +344,10 @@ func draw_clasp_button(r: Rect2, text: String, primary: bool, enabled: bool, hov
 
 	var sh_r := Rect2(r.position + Vector2(2, 5), r.size)
 	draw_colored_polygon(cut(sh_r, r.size.y * 0.32), Color(0, 0, 0, 0.72))
-	draw_nine_slice(tex, r, 56.0, minf(r.size.y * 0.55, r.size.x * 0.24), mod)
+	draw_nine_slice(tex, r, 56.0, minf(minf(r.size.y * 0.55, r.size.x * 0.24), 22.0 if touch else 999.0), mod)
 
 	var was := grow
-	while touch and grow > 0.0 and wide(font_title, text, fsize).x > r.size.x - (56.0 if icon_name != "" else 34.0):
+	while touch and grow > 0.0 and wide(font_title, text, fsize).x > r.size.x - (64.0 if icon_name != "" else 40.0):
 		grow = maxf(0.0, grow - 0.2)
 	if icon_name != "":
 		var tw := wide(font_title, text, fsize).x
@@ -475,7 +529,7 @@ func draw_fit_text(font: Font, pos: Vector2, text: String, size: int, room: floa
 func draw_story_text(font: Font, pos: Vector2, width: float, text: String, size: int, line_h: float, progress: float, col: Color, tall := 0.0) -> float:
 	text = say(text)
 	var was := grow
-	while touch and tall > 0.0 and grow > 0.0 and (wrapped_lines(font, width, text, size).size() - 1) * line_h * big(size) / size > tall:
+	while touch and tall > 0.0 and grow > 0.0 and (story_lines(font, width, text, size) - 1) * line_h * big(size) / size > tall:
 		grow = maxf(0.0, grow - 0.2)
 	var space := wide(font, " ", size).x
 	var soft := 7.0 # words that are fading in at the same time
@@ -503,8 +557,25 @@ func draw_story_text(font: Font, pos: Vector2, width: float, text: String, size:
 	grow = was
 	return y
 
+# How many lines draw_story_text takes: it sets word by word, which runs a little wider than a whole line
+func story_lines(font: Font, width: float, text: String, size: int) -> int:
+	text = tell(text)
+	var space := wide(font, " ", size).x
+	var lines := 0
+	for para in text.split("\n", false):
+		lines += 1
+		var x := 0.0
+		for w in para.split(" ", false):
+			var ww := wide(font, w, size).x
+			if x > 0.0 and x + ww > width:
+				x = 0.0
+				lines += 1
+			x += ww + space
+	return lines
+
 func wrapped_lines(font: Font, width: float, text: String, size: int) -> Array[String]:
 	var lines: Array[String] = []
+	text = tell(text)
 	for para in text.split("\n"):
 		var words := para.split(" ")
 		var cur := ""
@@ -540,6 +611,7 @@ const EFFECT_COLS := {
 	"deck": Color("e8ca88"), "candle": Color("ffd27a"), "mirror": Color("c6b4ea"), "silver": Color("dfe3e6")
 }
 var amount_rx := RegEx.create_from_string("[+\\-−]?\\d+ (макс\\. )?(Морока|серебра|ОЗ|Света|Воли|Воля|Оберега|Порчи|Опалы)")
+var amount_rx_en := RegEx.create_from_string("[+\\-−]?\\d+ (max )?(Murk|silver|HP|Light|Will|Ward|Blight|Burn)\\b")
 
 # Blocks are laid out whole: {icon, text, sep}. "sep" is what stands before the block on the same line.
 func lead_block(text: String) -> Dictionary:
@@ -548,10 +620,11 @@ func lead_block(text: String) -> Dictionary:
 # A plain sentence: only its amounts get icons
 func sentence_blocks(text: String) -> Array:
 	text = say(text)
-	var icons := {"Морока": "mirror", "серебра": "silver", "ОЗ": "heart", "Света": "candle", "Воли": "will", "Воля": "will", "Оберега": "ward", "Порчи": "blight", "Опалы": "burn"}
+	var icons := {"Морока": "mirror", "серебра": "silver", "ОЗ": "heart", "Света": "candle", "Воли": "will", "Воля": "will", "Оберега": "ward", "Порчи": "blight", "Опалы": "burn", "silver": "silver",
+		"Murk": "mirror", "HP": "heart", "Light": "candle", "Will": "will", "Ward": "ward", "Blight": "blight", "Burn": "burn"}
 	var out := []
 	var at := 0
-	for hit in amount_rx.search_all(text):
+	for hit in (amount_rx_en if lang == "en" else amount_rx).search_all(text):
 		if hit.get_start() > 0 and text[hit.get_start() - 1] == "(": # an aside stays plain
 			continue
 		for w in text.substr(at, hit.get_start() - at).split(" ", false):
@@ -582,14 +655,15 @@ func _lay_blocks(r: Rect2, blocks: Array, size: int, line_h: float, col: Color, 
 	var lines := [[]]
 	var ends := [0.0]
 	for b in blocks:
+		var words := tell(String(b.text))
 		var icon: String = "" if plain else String(b.icon)
 		var colour: Color = GOLD_BRIGHT if b.get("lead", false) else (EFFECT_COLS.get(icon, col) if icon != "" else col)
 		var has_num := false
-		for ch in String(b.text):
+		for ch in words:
 			has_num = has_num or ch.is_valid_int()
 		var bits := [] # [x offset, word, colour]
 		var x := pad if icon != "" else 0.0
-		for w in String(b.text).split(" ", false):
+		for w in words.split(" ", false):
 			var strong: bool = b.get("lead", false) or not has_num or w.lstrip("+-−×").is_valid_int()
 			bits.append([x, w, colour if strong else col])
 			x += width.call(w + " ")
