@@ -634,6 +634,24 @@ func _test() -> void:
 			for row in eng.effect_rows({}, plain, side):
 				var icon := eng.inline_icon(row)
 				assert(icon == "" or icon in seen)
+	# A held card explains every term of its side once, and it all fits the narrowest phone, 16:9
+	ui.touch = true
+	var held := func(card: Dictionary, side: bool) -> void:
+		var rows: Array = ui._held_rows(card, side)
+		for id in eng.card_terms(card, [side]):
+			assert(rows.filter(func(row): return row[2] == String(ui.LoreScript.TERMS[id].short) or (id == "seal" and row[2] == String(Data.SEALS.gold.desc))).size() == 1, "%s: %s" % [card.face.name, id])
+		var laid: Dictionary = ui._lay_held(rows, 880.0, true)
+		assert(laid.fits and (laid.pictured or card.stitched), "Too long when held: %s" % card.face.name)
+	var mate := {}
+	for cid in Data.CARDS:
+		var one := eng.make_card(cid)
+		for side in ([false] if one.isPhobia else [false, true]):
+			held.call(one, side)
+			if not mate.is_empty() and not one.isPhobia:
+				held.call(eng.stitch_cards(mate, one), side)
+		if not one.isPhobia:
+			mate = one
+	ui.touch = false
 	assert(ui.sentence_blocks("Исцелить 10 ОЗ, снять 15 Морока").map(func(b): return b.icon) == ["", "heart", "", "mirror"])
 
 	# Every foe has a page, every word on every card is explained, pages open by a click and lead back.
@@ -970,9 +988,40 @@ func _test_touch() -> void:
 	assert(ui._holding_card() and ui.held_felt) # the card is up, and only looked at
 	press.call(spot, false)
 	assert(ui.s.battle.hand.size() == 3 and int(ui.s.battle.ward) == 0)
-	press.call(spot, true)
-	press.call(spot, false)
-	assert(ui.s.battle.hand.size() == 2 and int(ui.s.battle.ward) > 0)
+	# A tap only chooses a card of defence, a second one puts it back, and the button plays it
+	for chosen in [0, -1, 0]:
+		press.call(spot, true)
+		press.call(spot, false)
+		assert(ui.selected_card_idx == chosen and not ui.dragging_card)
+		assert(ui.s.battle.hand.size() == 3 and int(ui.s.battle.ward) == 0)
+		ui.queue_redraw()
+		await process_frame
+		await process_frame
+		assert(ui.hitboxes.any(func(h): return h.id == "play_chosen") == (chosen == 0))
+	ui._trigger_action("click_enemy", 1) # a foe is only looked at, the card is not spent
+	assert(ui.overlay == "foe" and ui.s.battle.hand.size() == 3)
+	ui._close_overlay()
+	ui.selected_card_idx = 0
+	ui.queue_redraw()
+	await process_frame
+	await process_frame
+	var play: Vector2 = ui.hitboxes.filter(func(h): return h.id == "play_chosen")[0].rect.get_center()
+	press.call(play, true)
+	press.call(play, false)
+	assert(ui.s.battle.hand.size() == 2 and int(ui.s.battle.ward) > 0 and ui.selected_card_idx == -1)
+	# Carried above the hand, it is played too, by a finger and by a mouse
+	for finger in [true, false]:
+		var kept: Dictionary = ui.s.battle.duplicate(true)
+		ui.touch = finger
+		ui.queue_redraw()
+		await create_timer(1.2).timeout
+		var last: Vector2 = ui.hand_hitboxes.filter(func(h): return h.idx == 1)[0].rect.get_center()
+		press.call(last, true)
+		slide.call(Vector2(last.x, 380.0))
+		press.call(Vector2(last.x, 380.0), false)
+		assert(ui.s.battle.hand.size() == 1 and int(ui.s.battle.ward) > int(kept.ward))
+		ui.s.battle = kept
+	ui.touch = true
 	ui.queue_redraw()
 	await create_timer(1.2).timeout
 	# The slit between two cards is not dead, while the table above the hand stays free
@@ -991,6 +1040,23 @@ func _test_touch() -> void:
 	assert(ui._foretold() is Array)
 	press.call(foe, false)
 	assert(ui.s.battle.hand.size() == 1 and int(ui.s.battle.zones[1].hp) < hp and not ui.dragging_card)
+	# Outside a fight a held card opens its page and is not picked
+	ui.s.screen = "stitch"
+	ui.stitch_a = -1
+	ui.queue_redraw()
+	await process_frame
+	await process_frame
+	var pick: Vector2 = ui.hitboxes.filter(func(h): return h.id == "pick_stitch_card")[0].rect.get_center()
+	press.call(pick, true)
+	ui.finger_time -= 1.0
+	ui.queue_redraw()
+	await process_frame
+	await process_frame
+	press.call(pick, false)
+	assert(ui.overlay == "inspect" and not ui.inspect_card.is_empty() and ui.stitch_a == -1)
+	ui._close_overlay()
+	assert(ui.overlay == "")
+	ui.s.screen = "battle"
 	# On a phone the vows go one step at a time and stop at both ends
 	ui.menu_mode = "pilgrim"
 	ui.meta.runs = 3
@@ -1256,7 +1322,7 @@ func _test_english() -> void:
 	var tongue = load("res://game/tongue.gd").new()
 	var cyr := RegEx.create_from_string("[А-Яа-яЁё]")
 	var quoted := RegEx.create_from_string("\"((?:[^\"\\\\]|\\\\.)*)\"")
-	var parsing := ["Порч", "Опал", "Фоби", "Вол", "Награда", "Чёрная Икона", "ru"] # words the code searches for, never drawn
+	var parsing := ["Порч", "Опал", "Фоби", "Вол", "Награда", "Чёрная Икона", "ru", "На Свету", "Во Тьме", "Химер", "печатью", "Золотит", "Сжигает"] # words the code searches for, never drawn
 	var lacking := []
 	for file in ["engine", "discoveries", "mastery", "main", "data", "lore", "story"]:
 		for line in FileAccess.get_file_as_string("res://game/%s.gd" % file).split("\n"):

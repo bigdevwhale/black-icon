@@ -8,6 +8,22 @@ then close it like any HTML comment. A quiet release ends with "<!-- tg skip -->
 
 ## [Unreleased]
 
+## [0.4.0] - 2026-12-26
+
+Cards of defence wait for your word, and every card explains itself.
+
+- **A card of defence no longer plays at a touch.** A tap chooses it and shows what it will do; the "Play" button plays it, and so does dragging it above the hand. A second tap puts it back.
+- **Every term on a card is explained.** On a phone, hold a card in a fight and each of its words is spelled out beside it, and the fight reminds you of that. Hold a card among the rewards or in the Seamstress to open its page.
+- **Fixed:** the hint in a fight no longer runs over the long description of a Chimera.
+
+`BlackIcon.apk` is for Android 7.0 or later (arm64). `BlackIcon-windows.zip` is for 64-bit Windows: unpack it and run `BlackIcon.exe`.
+
+<!-- tg
+Карта защиты больше не играется от случайного касания: тап выбирает её, а разыгрывает кнопка «Сыграть».
+Удерживайте карту в бою, и игра объяснит каждый термин на ней.
+В наградах и в Красной Швейне удержание открывает полную страницу карты.
+-->
+
 ## [0.3.1] - 2026-12-25
 
 Cleaner plates and clearer trails on a phone.

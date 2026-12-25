@@ -505,7 +505,7 @@ func describe_full_rules(s: Dictionary, card: Dictionary, side_iz: bool) -> Stri
 	return " · ".join(parts)
 
 # Words worth explaining on a card, in the order of its text (ids of lore.gd)
-func card_terms(card: Dictionary) -> Array:
+func card_terms(card: Dictionary, sides := [false, true]) -> Array:
 	var by_key := {
 		"dmg": "damage", "allDmg": "damage", "lightBonus": "zones", "darkBonus": "zones", "ward": "ward", "blight": "blight", "allBlight": "blight",
 		"doubleBlightDark": "blight", "doubleBlightAll": "blight", "burn": "burn", "allBurn": "burn", "daze": "daze", "threadTarget": "thread",
@@ -514,7 +514,8 @@ func card_terms(card: Dictionary) -> Array:
 		"perSealed": "seal", "perPlayed": "turn", "gainPhobia": "phobia", "detonate": "burn", "spreadBlight": "blight", "wardStrike": "ward", "sewHand": "chimera"
 	}
 	var out := ["phobia"] if card.isPhobia else []
-	for side in [card.face, card.reverse]:
+	for iz in sides:
+		var side: Dictionary = card.reverse if iz else card.face
 		for key in by_key:
 			if side.fx.has(key) and not by_key[key] in out:
 				out.append(by_key[key])

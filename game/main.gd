@@ -2106,9 +2106,12 @@ func _combat_sides(b: Dictionary, idx: int) -> String:
 			hint = "Восковое сердце: в конце хода каждая неистраченная Воля даст +%d Оберега, сейчас это %s." % [EngineScript.HEART_WARD, gain]
 	return hint
 
-func _battle_note(message: String, preview: bool, rules := []) -> void:
+const PLAY_ROOM := 192.0 # the right end of the board, kept for the button that plays the chosen card
+
+func _battle_note(message: String, preview: bool, rules := [], aside := 0.0) -> void:
 	var r := Rect2(204, size.y - 345, size.x - 408, 74)
 	draw_board(r)
+	r.size.x -= aside
 	var title := "ТОЛЬКО ПРОСМОТР    ·    F или Esc — вернуться" if preview else ""
 	if title != "":
 		draw_centered_text(font_title, Vector2(size.x * 0.5, r.position.y + 24), title, 18, GOLD_BRIGHT)
@@ -2118,8 +2121,8 @@ func _battle_note(message: String, preview: bool, rules := []) -> void:
 		var length := 0
 		for b in rules:
 			length += tell(String(b.text)).length() + 5
-		if length < 190 and not preview:
-			draw_centered_text(font_body, Vector2(size.x * 0.5, r.end.y - 9.0), "Правая кнопка или глаз на карте: что значат эти слова", 15, Color(TEXT_MUTED, 0.85))
+		if length < ((84 if aside > 0.0 else 105) if touch else (150 if aside > 0.0 else 190)) and not preview: # only under a single line
+			draw_centered_text(font_body, Vector2(r.get_center().x, r.end.y - 9.0), "Правая кнопка или глаз на карте: что значат эти слова", 15, Color(TEXT_MUTED, 0.85))
 			r.size.y -= 16.0
 		draw_blocks(r.grow_individual(-12, -8, -12, -8), rules, 17 if length < 170 else 15, 21.0 if length < 170 else 18.0, TEXT_CREAM)
 		return
@@ -2173,7 +2176,7 @@ func _draw_battle_stage() -> void:
 			prediction.msg = reason
 	var aim_path := PackedVector2Array()
 	# The aiming thread passes behind notes, portraits and damage forecasts.
-	if selected_card_idx >= 0 and selected_card_idx < hcount:
+	if selected_card_idx >= 0 and selected_card_idx < hcount and b.hand[selected_card_idx].target != "self":
 		var start: Vector2 = _drag_center(poses[selected_card_idx].center) - Vector2(0, 76)
 		var dest: Vector2 = mouse_pos if dragging_card else slot_centers[target_enemy_slot]
 		var goal := -1 if dragging_card else target_enemy_slot
@@ -2348,12 +2351,17 @@ func _draw_battle_stage() -> void:
 		if dragging_card and tip >= 0:
 			var aimed: bool = enemy_rects.has(target_enemy_slot) and enemy_rects[target_enemy_slot].has_point(mouse_pos)
 			var cue := say("Отпустите на цели" if aimed else "Наведите на врага")
+			if b.hand[tip].target == "self":
+				cue = say("Отпустите над рукой")
 			note += "   ·   " + cue
 			note_rules.append({"icon": "", "text": cue, "sep": "  ·  "})
 		if idle and not dragging_card:
 			draw_wrapped_centered(font_body, Rect2(216, size.y - 333, size.x - 432, 50), note, 17, Color(TEXT_CREAM, idle_fade), 20.0)
 		elif not _holding_card():
-			_battle_note(note, preview_flip, note_rules)
+			_battle_note(note, preview_flip, note_rules, PLAY_ROOM if _self_chosen() else 0.0)
+	if _self_chosen() and not dragging_card and not _holding_card():
+		var r_play := Rect2(size.x - 204.0 - PLAY_ROOM, size.y - 337.0, PLAY_ROOM - 12.0, 58.0)
+		draw_clasp_button(r_play, "Сыграть", true, prediction.ok or tip != selected_card_idx, register_btn("play_chosen", r_play), 19)
 	if not aim_path.is_empty() and thread_slack >= 0.5: # still searching: over the note, under the hand
 		draw_thread(aim_path, 9.0)
 		draw_needle(needle_tip, needle_dir)
@@ -2364,6 +2372,10 @@ func _draw_battle_stage() -> void:
 		_draw_hand_slot(tip, poses[tip], csize, true)
 		if _holding_card():
 			_draw_held_card(b.hand[tip], poses[tip].center, csize, probe >= 0)
+
+# A card that needs no target is only chosen by a tap; the button plays it
+func _self_chosen() -> bool:
+	return selected_card_idx >= 0 and selected_card_idx < s.battle.hand.size() and s.battle.hand[selected_card_idx].target == "self" and not preview_flip and replay.is_empty()
 
 # A finger resting on a card of the hand: letting go plays nothing
 func _holding_card() -> bool:
@@ -2377,12 +2389,7 @@ func _draw_held_card(card: Dictionary, from: Vector2, csize: Vector2, foretold: 
 		_buzz(0)
 	var disp: Dictionary = card.disguise if not card.get("disguise", {}).is_empty() else card
 	var iz: bool = (eng.is_iznanka(s) != preview_flip) and not disp.isPhobia
-	var rows := eng.effect_rows(s, disp, iz).map(func(row): return [row[0], row[1], tell(row[2]).left(1).to_upper() + tell(row[2]).substr(1)])
-	var seal := String(disp.get("seal", ""))
-	if seal != "":
-		rows.append(["oklad", String(DataScript.SEALS[seal].name), String(DataScript.SEALS[seal].desc)])
-	if disp.stitched and not disp.get("knot", {}).is_empty():
-		rows.append(["thread", String(disp.knot.name), String(disp.knot.desc)])
+	var rows := _held_rows(disp, iz)
 	var r := Rect2(200.0, 58.0, size.x - 400.0, 388.0) # all the room between the side columns, so no foe is cut in half
 	plaque(r)
 	var at_left := from.x <= r.get_center().x
@@ -2390,42 +2397,142 @@ func _draw_held_card(card: Dictionary, from: Vector2, csize: Vector2, foretold: 
 	var rest := Vector2(r.position.x + 142.0 if at_left else r.end.x - 142.0, r.get_center().y)
 	var x := r.position.x + (278.0 if at_left else 28.0)
 	var tw := r.size.x - 306.0
-	pen(font_title, Vector2(x, r.position.y + 42.0), String((disp.reverse if iz else disp.face).name), HORIZONTAL_ALIGNMENT_LEFT, tw, 24, Color("ff9caa") if iz else GOLD_BRIGHT)
 	var foot: Array = [] # what becomes of each foe: [name, words]
 	if not prediction.ok:
 		foot = [["", String(prediction.msg)]]
 	elif foretold:
 		foot = _foretold()
-	var bottom := r.end.y - (24.0 if foot.is_empty() else 82.0)
 	var top := r.position.y + 58.0
+	var fit := _lay_held(rows, r.size.x, not foot.is_empty())
+	var pictured: bool = fit.pictured
+	var bottom: float = top + fit.room
+	if not pictured:
+		x = r.position.x + 28.0
+		tw = r.size.x - 56.0
+	pen(font_title, Vector2(x, r.position.y + 42.0), String((disp.reverse if iz else disp.face).name), HORIZONTAL_ALIGNMENT_LEFT, tw, 24, Color("ff9caa") if iz else GOLD_BRIGHT)
 	var was := grow
-	var need := func(row: Array) -> float:
-		return story_lines(font_body, tw - 36.0, row[1], 18) * big(18) * 1.15 + (story_lines(font_body, tw - 36.0, row[2], 15) * big(15) * 1.15 if row[2] != "" else 0.0)
-	var total := func() -> float: return rows.reduce(func(sum, row): return sum + need.call(row), 0.0)
-	while grow > 0.0 and total.call() + rows.size() * 5.0 > bottom - top:
-		grow = maxf(0.0, grow - 0.2)
-	var gap := clampf((bottom - top - total.call()) / maxi(1, rows.size()), 2.0, 14.0)
-	var y := top
-	for row in rows:
-		draw_symbol(row[0], Vector2(x + 13.0, y + big(18) * 0.6), 11.0)
-		var end := draw_story_text(font_body, Vector2(x + 36.0, y + big(18) * 0.92), tw - 36.0, row[1], 18, 20.7, 1.0, EFFECT_COLS.get(row[0], TEXT_CREAM))
-		if row[2] != "":
-			draw_story_text(font_body, Vector2(x + 36.0, end + big(15) * 1.15), tw - 36.0, row[2], 15, 17.25, 1.0, TEXT_CREAM)
-		y += need.call(row) + gap
+	grow = fit.grow
+	for c in fit.cols.size():
+		var col: Array = fit.cols[c]
+		var left: float = x + c * (fit.width + 24.0)
+		var gap := clampf((bottom - top - _sum(fit.tall[c])) / maxi(1, col.size()), 2.0, 14.0)
+		var y := top
+		for i in col.size():
+			var row: Array = col[i]
+			draw_symbol(row[0], Vector2(left + 13.0, y + big(18) * 0.6), 11.0)
+			var end := draw_story_text(font_body, Vector2(left + 36.0, y + big(18) * 0.92), fit.width - 36.0, row[1], 18, 20.7, 1.0, EFFECT_COLS.get(row[0], TEXT_CREAM))
+			if row[2] != "":
+				draw_story_text(font_body, Vector2(left + 36.0, end + big(15) * 1.15), fit.width - 36.0, row[2], 15, 17.25, 1.0, TEXT_CREAM)
+			y += fit.tall[c][i] + gap
 	grow = was
 	if not foot.is_empty():
-		draw_line(Vector2(x, r.end.y - 76.0), Vector2(x + tw, r.end.y - 76.0), Color(GOLD_DIM, 0.6), 1.0)
+		draw_line(Vector2(x, bottom + 6.0), Vector2(x + tw, bottom + 6.0), Color(GOLD_DIM, 0.6), 1.0)
 	for n in foot.size():
 		var col_w := tw / foot.size()
 		var mid := Vector2(x + col_w * (n + 0.5), r.end.y - 50.0)
-		if foot[n][0] == "":
+		if not pictured: # one line
+			draw_fit_text(font_title, Vector2(mid.x, r.end.y - 18.0), (tell(foot[n][0]) + "  " + tell(foot[n][1])).strip_edges(), 17, col_w - 12.0, GOLD_BRIGHT)
+		elif foot[n][0] == "":
 			draw_fit_text(font_body, mid + Vector2(0, 14.0), foot[n][1], 18, col_w, Color("ff9484"))
 		else:
 			draw_fit_text(font_body, mid, foot[n][0], 15, col_w - 12.0, TEXT_CREAM)
 			draw_fit_text(font_title, mid + Vector2(0, 28.0), foot[n][1], 19, col_w - 12.0, GOLD_BRIGHT)
+	if not pictured:
+		return
 	# Last, so that it flies over its own plaque
 	var rise := smoothstep(0.0, 1.0, clampf((clock - finger_time - HOLD_TIME) / 0.14, 0.0, 1.0))
 	draw_physical_card(card, from.lerp(rest, rise), csize.lerp(full, rise), 0.0, Vector2.ONE, {"iznanka": eng.is_iznanka(s) != preview_flip, "no_bookmark": true})
+
+# What the words of a rule are called in the book of terms; a longer match goes first
+const RULE_TERMS := [["На Свету", "zones"], ["Во Тьме", "zones"], ["Химер", "chimera"], ["Сшивает", "chimera"], ["Порч", "blight"], ["Опал", "burn"], ["Оцепенение", "daze"],
+	["нить", "thread"], ["Фоби", "phobia"], ["печатью", "seal"], ["Золотит", "seal"], ["урон", "damage"], ["ур.", "damage"], ["Оберег", "ward"], ["ОЗ", "hp"], ["Вол", "will"],
+	["Тянет", "draw"], ["Свет", "candle"], ["Морок", "madness"], ["Сгорает", "exhaust"], ["Сжигает", "exhaust"]]
+
+# The held card in plain words: [icon, rule, what its word means]. Each term is explained once:
+# under the first rule that names it, or in a row of its own.
+func _held_rows(card: Dictionary, iz: bool) -> Array:
+	var rows := []
+	var told := []
+	var rest := []
+	for row in eng.effect_rows(s, card, iz):
+		var line := String(row[1])
+		var mean := ""
+		for pair in RULE_TERMS:
+			if not line.contains(pair[0]):
+				continue
+			line = line.replace(pair[0], "")
+			if pair[1] in told:
+				continue
+			if mean == "" and not pair[1] in rest:
+				mean = String(DataScript.SEALS.gold.desc if pair[0] == "Золотит" else LoreScript.TERMS[pair[1]].short)
+				told.append(pair[1])
+			elif not pair[1] in rest:
+				rest.append(pair[1])
+		rows.append([row[0], row[1], mean])
+	var seal := String(card.get("seal", ""))
+	if seal != "":
+		rows.append(["oklad", String(DataScript.SEALS[seal].name), String(DataScript.SEALS[seal].desc)])
+	if card.stitched and not card.get("knot", {}).is_empty():
+		rows.append(["thread", String(card.knot.name), String(card.knot.desc)])
+	for id in rest + eng.card_terms(card, [iz]):
+		if not id in told:
+			told.append(id)
+			rows.append([LoreScript.TERMS[id].icon, String(LoreScript.TERMS[id].name), String(LoreScript.TERMS[id].short)])
+	return rows
+
+func _sum(heights: Array) -> float:
+	return heights.reduce(func(sum, h): return sum + h, 0.0)
+
+var held_key := 0
+var held_lay := {}
+
+# Where the words of a held card go. A wordy Chimera takes the room of its picture too, for the card
+# itself still lies in the hand. Measuring text is slow, so it is done once, not in every frame.
+func _lay_held(rows: Array, width: float, footed: bool) -> Dictionary:
+	var key := hash([rows, width, footed, lang])
+	if key == held_key and not held_lay.is_empty():
+		return held_lay
+	var room := 248.0 if footed else 306.0
+	var out := _fit_held(rows, width - 306.0, room)
+	out.pictured = out.fits
+	if not out.fits:
+		room = 282.0 if footed else 306.0
+		rows = rows.duplicate(true)
+		out = _fit_held(rows, width - 56.0, room)
+		for i in range(rows.size() - 1, -1, -1): # the last resort: the page of the card tells the rest
+			if out.fits:
+				break
+			rows[i][2] = ""
+			out = _fit_held(rows, width - 56.0, room, 0.0)
+		out.pictured = false
+	out.room = room
+	held_key = key
+	held_lay = out
+	return out
+
+# One column while the words stay large in it, else two, and smaller letters only after that
+func _fit_held(rows: Array, width: float, room: float, from := 1.0) -> Dictionary:
+	var was := grow
+	var out := {}
+	grow = from
+	while out.is_empty():
+		for count in [1, 2]:
+			var w := width if count == 1 else (width - 24.0) * 0.5
+			var tall := rows.map(func(row): return story_lines(font_body, w - 36.0, row[1], 18) * big(18) * 1.15 + (story_lines(font_body, w - 36.0, row[2], 15) * big(15) * 1.15 if row[2] != "" else 0.0))
+			var cut_at := rows.size()
+			var worst: float = _sum(tall) + rows.size() * 4.0
+			if count == 2:
+				for n in range(1, rows.size()): # the most even split
+					var higher := maxf(_sum(tall.slice(0, n)) + n * 4.0, _sum(tall.slice(n)) + (rows.size() - n) * 4.0)
+					if higher < worst:
+						worst = higher
+						cut_at = n
+			if worst <= room or (grow <= 0.0 and count == 2):
+				out = {"cols": [rows.slice(0, cut_at), rows.slice(cut_at)], "tall": [tall.slice(0, cut_at), tall.slice(cut_at)], "width": w, "grow": grow, "fits": worst <= room}
+				break
+		grow = maxf(0.0, grow - 0.25)
+	grow = was
+	return out
 
 func _foretold() -> Array:
 	var out := []
@@ -3660,6 +3767,7 @@ const FINGER_REACH := 20.0 # a touch this close to a button still counts as a to
 const EXACT_IDS := ["end_turn", "kindle_blood", "ring_bell", "click_enemy"] # costly or large: only a touch right on them
 const SWIPE_ROW := 110.0
 const HELD_IDS := ["snuff_candle", "kindle_blood", "use_relic", "toggle_flip", "ring_bell", "peek_foe", "pick_stitch_card", "pick_seal_card", "buy_card", "buy_oklad", "claim_reward_card", "toast_oklad"]
+const HELD_CARD_IDS := ["pick_stitch_card", "pick_seal_card", "claim_reward_card"]
 const STAY_IDS := ["select_land", "map_peek"] # the land under the finger stays described
 var finger_at := Vector2.INF
 var finger_raw := Vector2.INF # where the finger really came down; finger_at may be drawn to a button
@@ -3774,6 +3882,8 @@ func _finger_up() -> void:
 				_try_play_hand_card(idx, target_enemy_slot)
 			else:
 				_on_left_release()
+	elif clock - finger_time >= HOLD_TIME and id in HELD_CARD_IDS and not tip_card.is_empty():
+		_trigger_action("inspect_card_obj", tip_card) # the whole page, with every word explained
 	elif clock - finger_time < HOLD_TIME or not (id in HELD_IDS or (id == "" and _hand_at(down) >= 0)):
 		mouse_pos = down
 		if id != "drag_volume":
@@ -3847,7 +3957,12 @@ func _on_left_press() -> void:
 					return
 				var card: Dictionary = s.battle.hand[idx]
 				var alive := eng.living_slots(s.battle)
-				if card.target == "self" or alive.size() <= 1 or selected_card_idx == idx:
+				if card.target == "self":
+					var again := selected_card_idx == idx # a second tap puts it back
+					selected_card_idx = -1 if again else idx
+					dragging_card = not again
+					snd.play("card")
+				elif alive.size() <= 1 or selected_card_idx == idx:
 					_try_play_hand_card(idx, target_enemy_slot)
 				else:
 					selected_card_idx = idx
@@ -3857,6 +3972,11 @@ func _on_left_press() -> void:
 
 func _on_left_release() -> void:
 	if dragging_card and selected_card_idx >= 0 and menu_mode == "" and String(s.get("screen", "")) == "battle":
+		if _self_chosen(): # carried off the hand it is played, let go over the hand it stays chosen
+			dragging_card = false
+			if mouse_pos.y < size.y - 265.0:
+				_try_play_hand_card(selected_card_idx, target_enemy_slot)
+			return
 		for k in enemy_rects:
 			if enemy_rects[k].has_point(mouse_pos):
 				_try_play_hand_card(selected_card_idx, int(k))
@@ -4322,10 +4442,13 @@ func _trigger_action(id: String, payload) -> void:
 		"click_enemy":
 			var slot := int(payload)
 			target_enemy_slot = slot
-			if selected_card_idx >= 0:
+			if selected_card_idx >= 0 and not _self_chosen():
 				_try_play_hand_card(selected_card_idx, slot)
 			else:
 				_open_foe(slot)
+		"play_chosen":
+			if _self_chosen():
+				_try_play_hand_card(selected_card_idx, target_enemy_slot)
 		"open_term":
 			_open_term(String(payload))
 		"use_relic":
