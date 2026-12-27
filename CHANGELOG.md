@@ -8,6 +8,22 @@ then close it like any HTML comment. A quiet release ends with "<!-- tg skip -->
 
 ## [Unreleased]
 
+## [0.4.1] - 2026-12-28
+
+Cards and combat tips are easier to read in Russian and English. The rules and balance are unchanged.
+
+- **Clearer terms.** Cards now use familiar words like energy, shield, poison and fire. Help walks you through a first turn and groups the icons by topic.
+- **More room on phones.** Text wraps to fit the screen, including around camera cutouts. Long card explanations have page arrows, and battle hints leave enemy status icons visible.
+- **Preview a stitch.** Tap the result before stitching to compare both sides and read about each effect.
+
+`BlackIcon.apk` is for Android 7.0 or later (arm64). For 64-bit Windows, unpack `BlackIcon-windows.zip` and run `BlackIcon.exe`.
+
+<!-- tg
+Упростили названия на картах и добавили в «Помощь» пример первого хода.
+На телефонах текст помещается в рамки, а длинные пояснения можно листать.
+В Швейне нажмите на будущую карту, чтобы рассмотреть обе стороны до сшивания.
+-->
+
 ## [0.4.0] - 2026-12-26
 
 Cards of defence wait for your word, and every card explains itself.

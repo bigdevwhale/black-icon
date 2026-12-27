@@ -50,6 +50,9 @@ var tex_cards_own: Array[Texture2D] = [] # cards6.jpg - cards10.jpg
 var run_path := EngineScript.SAVE_PATH
 var meta_path := EngineScript.META_PATH
 var eng = EngineScript.new()
+# Old saves contain copies of descriptions. Read current wording without replacing rolled effects.
+var catalogue := {}
+var event_text := {}
 var sample_engine = EngineScript.new()
 var prediction := {}
 var replay := {} # the foes' turn being shown; empty the rest of the time
@@ -138,7 +141,12 @@ var dragging_card := false
 var target_enemy_slot := 0
 
 var overlay := "" # "" | "inspect" | "deck" | "codex" | "rulebook"
-var inspect_card := {}
+const NOTES_PER_PAGE := 6
+var inspect_notes_page := 0
+var inspect_card := {}:
+	set(value):
+		inspect_card = value
+		inspect_notes_page = 0
 var foe_slot := 0 # whose page is open while overlay == "foe"
 var term_id := "" # which word is explained while overlay == "term"
 var sight_at := "" # the last screen checked for something met for the first time
@@ -165,7 +173,14 @@ var idle_note := "" # what the fight says while nothing is pointed at: plain wor
 var idle_since := 0.0
 var idle_fade := 1.0
 
+func _description(saved: Dictionary) -> String:
+	return String(catalogue.get(saved.get("id", ""), saved).desc)
+
 func _ready() -> void:
+	for entry in DataScript.OKLADS + DataScript.KNOT_SYNERGIES + [DataScript.DEFAULT_KNOT] + DataScript.LANDS:
+		catalogue[entry.id] = entry
+	for event in DataScript.EVENTS:
+		event_text[event.id] = event.choices
 	if touch:
 		_fit_cutout.call_deferred()
 	if get_tree().current_scene == self:
@@ -827,7 +842,7 @@ func _paint_card(card: Dictionary, center: Vector2, csize: Vector2, angle: float
 		var sinfo: Dictionary = DataScript.SEALS[seal_id]
 		var srect := Rect2(art_rect.end.x - 75.0, art_rect.end.y - 23.0, 73.0, 20.0)
 		draw_texture_rect(tex_stat_plate, srect, false, Color.WHITE)
-		draw_centered_text(font_body, srect.get_center() + Vector2(0, 4.5), String(sinfo.short), 15, GOLD_BRIGHT)
+		draw_fit_text(font_body, srect.get_center() + Vector2(0, 4.5), String(sinfo.short), 15, srect.size.x - 9.0, GOLD_BRIGHT)
 
 	var harms := eng.card_drawbacks(disp, side_iz)
 	var harm_y := art_rect.end.y - (45.0 if seal_id != "" and csize.x < 145.0 else 23.0) # above the seal on a narrow card
@@ -835,7 +850,7 @@ func _paint_card(card: Dictionary, center: Vector2, csize: Vector2, angle: float
 		var hr := Rect2(art_rect.position.x + 3.0, harm_y - hi * 22.0, 54.0, 21.0)
 		draw_texture_rect(tex_stat_plate, hr, false, Color(1.5, 0.62, 0.62, 1.0))
 		draw_symbol(String(harms[hi].icon), hr.position + Vector2(13.0, 10.5), 8.5)
-		draw_centered_text(font_body, hr.get_center() + Vector2(8.0, 5.0), String(harms[hi].text), 16, Color("ffd2c8"))
+		draw_fit_text(font_body, hr.get_center() + Vector2(9.0, 5.0), String(harms[hi].text), 16, 29.0, Color("ffd2c8"))
 
 	var frame_tex := tex_frame_phobia if disp.isPhobia else (tex_frame_iznanka if side_iz else tex_frame_lik)
 	var frame_mod := Color(1.18, 1.12, 1.04, 1.0) if (hovered or selected) else (Color(0.75, 0.72, 0.70, 1.0) if unplayable else Color.WHITE)
@@ -888,8 +903,9 @@ func _paint_card(card: Dictionary, center: Vector2, csize: Vector2, angle: float
 	var side_at := Vector2(0.0 if alone else local.end.x - (21.0 if broad else 15.0), foot_y - 2.0)
 	if not in_hand:
 		draw_symbol("sign_phobia" if disp.isPhobia else ("side_reverse" if side_iz else "side_face"), side_at, 10.5 if broad else 8.5)
-	var step := 23.0 if csize.x >= 160.0 else (20.0 if broad else 16.0)
 	var tag_w := wide(font_body, tag, foot_px).x
+	var room := csize.x - (68.0 if broad else 42.0) - tag_w
+	var step := minf(23.0 if csize.x >= 160.0 else (20.0 if broad else 16.0), room / maxi(1, more.size()))
 	var fx0 := (0.0 if broad else -9.0) - (tag_w + more.size() * step) * 0.5
 	if not in_hand:
 		pen(font_body, Vector2(fx0, foot_y + 2.0), tag, HORIZONTAL_ALIGNMENT_LEFT, -1, foot_px, foot_col)
@@ -914,7 +930,8 @@ func _paint_card(card: Dictionary, center: Vector2, csize: Vector2, angle: float
 		stain(cut(local, 9.0), Color(0.05, 0.02, 0.02, 0.72))
 		var s_rect := Rect2(local.position.x + 8.0, -24.0, csize.x - 16.0, 48.0)
 		draw_texture_rect(tex_seam_stitch, s_rect, false, Color.WHITE)
-		draw_intent_scroll(Rect2(-64, -17, 128, 34), "В КУДЕЛИ", "", "", false, 14)
+		var banner := minf(128.0, csize.x - 6.0)
+		draw_intent_scroll(Rect2(-banner * 0.5, -17, banner, 34), "СВЯЗАНА", "", "", false, 14)
 
 	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 	return Rect2(center - half * scale_v, csize * scale_v)
@@ -949,43 +966,58 @@ func _draw_card_tip() -> void:
 	var a := smoothstep(0.22, 0.38, clock - tip_since)
 	if a <= 0.0 or not sew_card.is_empty():
 		return
-	var view: Dictionary = tip_card
-	var sides := [false] if view.isPhobia else [false, true]
-	var w := 470.0 if touch else 344.0
-	var row_h := 24.0 if touch else 19.0
-	var rows := []
-	var h := 22.0
-	for side in sides:
-		h += 34.0
-		for row in eng.effect_rows(s, view, side):
-			var gloss := "" if row[2] == "" else " — " + String(row[2])
-			var lines := ceili(wide(font_body, row[1] + gloss, 16).x / (w - 78.0))
-			rows.append([side, row[0], row[1], gloss, lines])
-			h += 7.0 + row_h * lines
-	var seal := String(view.get("seal", ""))
-	if seal != "":
-		h += 48.0
-	var x := tip_rect.end.x + 14.0
-	if tip_rect.get_center().x > size.x * 0.5:
-		x = tip_rect.position.x - w - 14.0
-	var r := Rect2(x, clampf(tip_rect.get_center().y - h * 0.5, 8.0, maxf(8.0, size.y - h - 8.0)), w, h)
+	var on_right := tip_rect.get_center().x <= size.x * 0.5
+	var room := (size.x - tip_rect.end.x if on_right else tip_rect.position.x) - 24.0
+	var w := minf(470.0 if touch else 364.0, room)
+	var x := tip_rect.end.x + 14.0 if on_right else tip_rect.position.x - w - 14.0
+	var was := grow
+	var layout := _fit_tip(tip_card, w, size.y - 24.0)
+	var px: int = layout.px
+	grow = 0.0
+	var h: float = layout.height
+	var r := Rect2(x, clampf(tip_rect.get_center().y - h * 0.5, 10.0, size.y - h - 14.0), w, h)
 	draw_rect(Rect2(r.position + Vector2(4, 8), r.size), Color(0, 0, 0, 0.7 * a))
 	draw_nine_slice(tex_parchment, r, 60.0, 20.0, Color(1, 1, 1, a))
-	var y := r.position.y + 14.0
-	var prev = null
-	for row in rows:
-		if row[0] != prev:
-			prev = row[0]
-			y += 24.0
-			var head := ("Изнанка · " + String(view.reverse.name)) if row[0] else String(view.face.name)
-			pen(font_title, Vector2(r.position.x + 24.0, y), head, HORIZONTAL_ALIGNMENT_LEFT, w - 48.0, 19, Color(Color("ff9caa") if row[0] else GOLD_BRIGHT, a))
-			y += 10.0
-		draw_symbol(row[1], Vector2(r.position.x + 36.0, y + 10.0), 8.5)
-		draw_story_text(font_body, Vector2(r.position.x + 54.0, y + 15.0), w - 78.0, row[2] + row[3], 16, 19.0, 1.0, Color(TEXT_CREAM, a))
-		y += 7.0 + row_h * row[4]
+	for section in layout.sections:
+		pen(font_title, Vector2(x + 24.0, r.position.y + section.title_y), section.title, HORIZONTAL_ALIGNMENT_LEFT, w - 48.0, px + 3, Color(section.col, a))
+		draw_blocks(Rect2(x + 24.0, r.position.y + section.y, w - 48.0, 0), section.rules, px, px * 1.22, Color(TEXT_CREAM, a), false)
+	grow = was
+
+# If both sides have many effects, keep every action and pack them on shared lines.
+func _fit_tip(view: Dictionary, w: float, room: float) -> Dictionary:
+	var was := grow
+	var px := big(16)
+	grow = 0.0
+	var layout := _tip_layout(view, w, px, false)
+	if layout.height > room:
+		layout = _tip_layout(view, w, px, true)
+		while layout.height > room and px > 12:
+			px -= 1
+			layout = _tip_layout(view, w, px, true)
+	grow = was
+	return layout
+
+func _tip_layout(view: Dictionary, w: float, px: int, compact: bool) -> Dictionary:
+	var sections := []
+	for side in ([false] if view.isPhobia else [false, true]):
+		var title := ("Изнанка · " + String(view.reverse.name)) if side else String(view.face.name)
+		var rules := []
+		for row in eng.effect_rows(s, view, side):
+			var action := tell(row[1])
+			if not compact and row[2] != "":
+				action += " — " + tell(row[2])
+			rules.append({"icon": row[0], "text": action, "sep": "  ·  ", "newline": not compact})
+		sections.append({"title": title, "rules": rules, "col": Color("ff9caa") if side else GOLD_BRIGHT})
+	var seal := String(view.get("seal", ""))
 	if seal != "":
 		var info: Dictionary = DataScript.SEALS[seal]
-		draw_story_text(font_body, Vector2(r.position.x + 24.0, y + 20.0), w - 48.0, "%s: %s" % [info.name, info.desc], 15, 18.0, 1.0, Color(GOLD, a))
+		sections.append({"title": info.name, "rules": [{"icon": "", "text": info.desc, "sep": ""}], "col": GOLD})
+	var y := 16.0
+	for section in sections:
+		section.title_y = y + px + 3.0
+		section.y = section.title_y + px + 8.0
+		y = section.y + _lay_blocks(Rect2(0, 0, w - 48.0, 0), section.rules, px, px * 1.22, TEXT_CREAM, false, false, true) + 15.0
+	return {"sections": sections, "height": y + 8.0, "px": px}
 
 func _draw_stat_chip(r: Rect2, chip: Dictionary, fsize := 15) -> void:
 	draw_texture_rect(tex_stat_plate, r, false, Color.WHITE)
@@ -1017,9 +1049,9 @@ func _draw_stat_chip(r: Rect2, chip: Dictionary, fsize := 15) -> void:
 	draw_symbol(String(chip.icon), Vector2(r.position.x + (11.0 if to_all else 13.0), mid), isz * (0.9 if to_all else 1.0))
 	draw_centered_text(font_body, Vector2(r.position.x + left + room * 0.5, mid + fsize * 0.34), text, fsize, chip.col)
 
-func _rule_blocks(card: Dictionary, side: bool) -> Array:
+func _rule_blocks(card: Dictionary, side: bool, brief := false) -> Array:
 	var out := []
-	for row in eng.effect_rows(s, card, side):
+	for row in eng.effect_rows(s, card, side, brief):
 		out.append({"icon": eng.inline_icon(row), "text": row[1], "sep": " " if out.is_empty() else "  ·  "})
 	return out
 
@@ -1150,7 +1182,7 @@ func _draw_cover_screen() -> void:
 	draw_wrapped_centered(
 		font_body,
 		Rect2(rx - 280.0, 222.0, 560.0, 112.0) if touch else Rect2(rx - 245.0, size.y * 0.32, 490.0, 64.0),
-		"Сорок ночей солнце не всходит над Белым морем. Сшивайте расколотые иконы алой нитью, берегите живое пламя свечи и балансируйте между Ликом и Изнанкой.",
+		"Сорок ночей над Белым морем не всходит солнце. Сшивайте карты алой нитью и берегите огонь свечи по дороге к собору.",
 		15,
 		TEXT_CREAM,
 		21.0
@@ -1167,18 +1199,18 @@ func _draw_cover_screen() -> void:
 		by += row
 
 	var r_new := Rect2(rx - bw * 0.5, by, bw, bh)
-	draw_clasp_button(r_new, "Новый поход · Путники", not has_saved_run(), true, register_btn("goto_pilgrim_or_prologue", r_new), 20, "oklad")
+	draw_clasp_button(r_new, "Новый поход", not has_saved_run(), true, register_btn("goto_pilgrim_or_prologue", r_new), 20, "oklad")
 	by += row
 
 	var r_tut := Rect2(rx - bw * 0.5, by, bw, 56.0 if touch else 46.0)
-	draw_clasp_button(r_tut, "Обучение и Свод Устава", false, true, register_btn("open_rulebook", r_tut), 18, "will")
+	draw_clasp_button(r_tut, "Как играть", false, true, register_btn("open_rulebook", r_tut), 18, "will")
 	by += row if touch else 54.0
 
 	var half_w := (bw - 12.0) * 0.5
 	var r_pro := Rect2(rx - bw * 0.5, by, half_w, small)
 	draw_clasp_button(r_pro, "Пролог", false, true, register_btn("open_prologue", r_pro), 17, "eye")
 	var r_cod := Rect2(rx - bw * 0.5 + half_w + 12.0, by, half_w, small)
-	draw_clasp_button(r_cod, "Иконостас", false, true, register_btn("open_codex", r_cod), 17, "deck")
+	draw_clasp_button(r_cod, "Коллекция", false, true, register_btn("open_codex", r_cod), 17, "deck")
 	by += row if touch else 54.0
 
 	var r_mus := Rect2(rx - bw * 0.5, by, bw, 56.0 if touch else 42.0)
@@ -1213,26 +1245,25 @@ func _draw_story_shade() -> void:
 	draw_rect(Rect2(shade_r, 0, size.x - shade_r, size.y), dark)
 
 # Chronicle column over the dark side of the illustration; returns the text column
-func _draw_story_page(over: String, title: String, body: String, quote: String, tall := 0.0) -> Rect2:
+func _draw_story_page(over: String, title: String, body: String, quote: String, tall := 0.0, bottom := 604.0) -> Rect2:
 	_draw_story_shade()
 	var w := minf(600.0, size.x * 0.47)
 	var col := Rect2(size.x - w - 52.0, 0.0, w, size.y)
 	var head := smoothstep(0.15, 0.9, story_time)
 	pen(font_body, Vector2(col.position.x, 112.0), over, HORIZONTAL_ALIGNMENT_LEFT, -1, 16, Color(GOLD, head))
-	var ts := 38
-	while ts > 24 and wide(font_title, title, ts).x > w:
-		ts -= 1
-	pen(font_title, Vector2(col.position.x, 158.0), title, HORIZONTAL_ALIGNMENT_LEFT, -1, ts, Color(GOLD_BRIGHT, head))
+	pen(font_title, Vector2(col.position.x, 158.0), title, HORIZONTAL_ALIGNMENT_LEFT, w, 38, Color(GOLD_BRIGHT, head))
 	draw_line(Vector2(col.position.x, 180.0), Vector2(col.position.x + w * head, 180.0), Color(GOLD_DIM, 0.8 * head), 1.4, true)
 
 	body = tell(body)
 	quote = tell(quote)
 	story_words = body.split(" ").size() + quote.split(" ").size()
 	var share := 1.0 if quote == "" else 0.78
+	if tall <= 0.0:
+		tall = bottom - 222.0 - (122.0 if quote != "" else 0.0)
 	var y := draw_story_text(font_body, Vector2(col.position.x, 222.0), w, body, 18, 27.0, story_reveal / share, TEXT_CREAM, tall)
 	story_end = y
 	if quote != "":
-		draw_story_text(font_body, Vector2(col.position.x + 20.0, y + 60.0), w - 20.0, quote, 17, 25.0, (story_reveal - share) / (1.0 - share), GOLD)
+		draw_story_text(font_body, Vector2(col.position.x + 20.0, y + 60.0), w - 20.0, quote, 17, 25.0, (story_reveal - share) / (1.0 - share), GOLD, bottom - y - 60.0)
 		var bar := smoothstep(share, 1.0, story_reveal)
 		draw_line(Vector2(col.position.x + 2.0, y + 42.0), Vector2(col.position.x + 2.0, y + 42.0 + 52.0 * bar), Color(CRIMSON_BRIGHT, 0.85 * bar), 2.4, true)
 	return col
@@ -1296,11 +1327,11 @@ func _draw_pilgrim_screen() -> void:
 		draw_symbol(stats[i][0], Vector2(x + 12.0 + i * 150.0, 118.0 - 16.0 * up), 11.0)
 		pen(font_title, Vector2(x + 32.0 + i * 150.0, 125.0 - 16.0 * up), stats[i][1], HORIZONTAL_ALIGNMENT_LEFT, -1, 21, TEXT_CREAM)
 	draw_line(Vector2(x, 142.0 - 19.0 * up), Vector2(x + w, 142.0 - 19.0 * up), Color(GOLD_DIM, 0.7), 1.2, true)
-	draw_story_text(font_body, Vector2(x, 168.0 - 19.0 * up), w, String(cls.desc), 17, 23.0, 1.0, TEXT_CREAM)
+	draw_story_text(font_body, Vector2(x, 168.0 - 19.0 * up), w, String(cls.desc), 17, 23.0, 1.0, TEXT_CREAM, 34.0)
 
 	var traits := [
-		[DataScript.SUITS.get(cls.suit, DataScript.SUITS.wax).icon, say("Прибор [R] · ") + String(cls.relic_name), cls.relic_desc],
-		["oklad", "Закон пути · всегда", cls.passive]
+		[DataScript.SUITS.get(cls.suit, DataScript.SUITS.wax).icon, say("Приём [R] · ") + String(cls.relic_name), cls.relic_desc],
+		["oklad", "Действует всегда", cls.passive]
 	]
 	for i in traits.size():
 		var y := (204.0 + i * 80.0) if touch else (216.0 + i * 72.0)
@@ -1334,17 +1365,17 @@ func _draw_pilgrim_screen() -> void:
 	draw_centered_text(font_title, Vector2(r_deck.get_center().x, 456.0), "Вся колода", 18, GOLD_BRIGHT if on_deck else TEXT_CREAM)
 	draw_centered_text(font_body, Vector2(r_deck.get_center().x, 477.0), "10 карт", 16, TEXT_MUTED)
 
-	var laws := ["обычный поход, без обета", "враги крепче", "враги бьют больнее, каждый 3-й ход −1 Свет", "как обет 2, и Фобия в колоде с самого начала", "как обет 3, стражи и боссы с Оберегом, победы не лечат", "как обет 4, удары тяжелеют, отдых между актами вдвое короче"]
+	var laws := ["Обычный поход", "враги крепче", "враги бьют больнее, каждый 3-й ход −1 Свет", "Как на уровне 2, плюс Фобия в колоде", "Как на уровне 3. У стражей и боссов щит, победы не лечат", "Как на уровне 4. Враги бьют сильнее, между актами вдвое меньше лечения"]
 	if touch and int(meta.get("runs", 0)) > 0: # one step at a time: six small squares are too close for a finger
 		var less := Rect2(x, 525.0, 84.0, 54.0)
 		var next_vow := Rect2(x + w - 92.0, 525.0, 84.0, 54.0)
 		draw_clasp_button(less, "−", false, chosen_vow > 0, register_btn("set_vow", less, chosen_vow - 1), 44)
 		draw_clasp_button(next_vow, "+", false, chosen_vow < 5, register_btn("set_vow", next_vow, chosen_vow + 1), 44)
-		draw_centered_text(font_title, Vector2(x + 126.0, 560.0), "Обет", 16, GOLD)
-		draw_centered_text(font_title, Vector2(x + 172.0, 562.0), str(chosen_vow), 36, GOLD_BRIGHT)
-		draw_wrapped_centered(font_body, Rect2(x + 196.0, 527.0, w - 296.0, 48.0), laws[chosen_vow], 15, TEXT_CREAM, 18.0)
+		draw_fit_text(font_title, Vector2(x + 151.0, 545.0), "Сложность", 16, 116.0, GOLD)
+		draw_centered_text(font_title, Vector2(x + 151.0, 572.0), str(chosen_vow), 24, GOLD_BRIGHT)
+		draw_wrapped_centered(font_body, Rect2(x + 214.0, 527.0, w - 314.0, 48.0), laws[chosen_vow], 15, TEXT_CREAM, 18.0)
 	elif int(meta.get("runs", 0)) > 0:
-		pen(font_title, Vector2(x, 543.0), "Обет ночи", HORIZONTAL_ALIGNMENT_LEFT, 102.0, 19, GOLD_BRIGHT)
+		pen(font_title, Vector2(x, 543.0), "Сложность", HORIZONTAL_ALIGNMENT_LEFT, 102.0, 19, GOLD_BRIGHT)
 		for v in 6:
 			var pr := Rect2(x + 112.0 + v * 42.0, 519.0, 38.0, 36.0)
 			var hov := register_btn("set_vow", pr, v)
@@ -1352,11 +1383,11 @@ func _draw_pilgrim_screen() -> void:
 			if v == chosen_vow:
 				draw_rect(pr.grow(-5.0), Color(CRIMSON, 0.85))
 			draw_centered_text(font_title, pr.get_center() + Vector2(0, sit(19)), str(v), 19, GOLD_BRIGHT if v == chosen_vow else TEXT_CREAM)
-		pen(font_body, Vector2(x + 376.0, 543.0), ["обычный поход", "чуть труднее", "свеча тает", "и Фобия в колоде", "и стражи в Обереге", "и почти без отдыха"][chosen_vow], HORIZONTAL_ALIGNMENT_LEFT, -1, 16, TEXT_CREAM)
+		pen(font_body, Vector2(x + 376.0, 543.0), ["обычный поход", "чуть труднее", "свеча тает", "и Фобия в колоде", "стражи со щитом", "меньше лечения"][chosen_vow], HORIZONTAL_ALIGNMENT_LEFT, -1, 16, TEXT_CREAM)
 		if chosen_vow > 0:
 			pen(font_body, Vector2(x, 575.0), laws[chosen_vow], HORIZONTAL_ALIGNMENT_LEFT, w, 16, TEXT_MUTED)
 	else:
-		draw_story_text(font_body, Vector2(x, 543.0), w, "Первый поход идёт без обетов и даров. Они появятся здесь к следующему: обеты делают путь труднее, дары — легче.", 16, 21.0, 1.0, TEXT_MUTED)
+		draw_story_text(font_body, Vector2(x, 543.0), w, "Выберите героя внизу слева. Нажмите на карту, чтобы узнать, как она работает.", 16, 21.0, 1.0, TEXT_MUTED)
 
 	# Gifts: always show what a locked one gives and what it takes
 	var rec := Mastery.record(meta, cls.id)
@@ -1370,7 +1401,7 @@ func _draw_pilgrim_screen() -> void:
 		var on := i == int(rec.gift)
 		draw_board(r, on, hov, open)
 		grow = 0.6 # two lines share a low plate
-		var boon := "+1 Воля" if touch and i == 3 else String(gift.title)
+		var boon := "+1 энергии" if touch and i == 3 else String(gift.title)
 		draw_fit_text(font_body, Vector2(r.get_center().x, r.position.y + 20.0 + 2.0 * up), boon, 15, r.size.x - 10.0, GOLD_BRIGHT if on else (TEXT_CREAM if open else Color(TEXT_MUTED, 0.7)))
 		var state: String = "выбран" if on else ("можно взять" if open else "боёв %d из %d" % [int(rec.points), int(gift.at)])
 		if touch and i == 3 and open:
@@ -1474,7 +1505,7 @@ func _event_look(ch: Dictionary) -> Dictionary:
 
 func _vow_text(v: int) -> String:
 	if v == 0:
-		return "Обет — это сложность: 0 — обычный поход, 5 — самый тяжёлый."
+		return "Сложность от 0 до 5. На уровне 0 правила обычные."
 	var parts := ["враги +%d%% ОЗ" % roundi(float(eng.VOW_HP[v]) * 100.0)]
 	var atk := int(eng.VOW_ATK[v])
 	if atk > 0:
@@ -1488,9 +1519,9 @@ func _vow_text(v: int) -> String:
 		parts.append("Фобия в колоде")
 		parts.append("ваши ОЗ −5")
 	if v >= 4:
-		parts.append("стражи и боссы с %d Оберега" % eng.GUARD_WARD)
+		parts.append("стражи и боссы с %d щита" % eng.GUARD_WARD)
 		parts.append("победы не лечат")
-	return "Обет %d: " % v + " · ".join(parts)
+	return "Сложность %d · " % v + " · ".join(parts)
 
 # ==================== 2B. UNIQUE CLASS INTRO & STARTING RPG VOW CHOICE (ALL 6 CLASSES!) ====================
 func _draw_class_intro_screen() -> void:
@@ -1536,7 +1567,7 @@ func _draw_act_chapter_screen() -> void:
 
 # The icon is broken: go home with the dawn, or step through it to the one who painted it
 func _draw_crossroad() -> void:
-	var col := _draw_story_page("Чёрная Икона расколота", "ЩЕЛЬ В КИОТЕ", StoryScript.CROSSROAD, "")
+	var col := _draw_story_page("Чёрная Икона расколота", "ЩЕЛЬ В КИОТЕ", StoryScript.CROSSROAD, "", 174.0)
 	var ways := [
 		["dawn", "Уйти к рассвету", "Поход окончен победой", "candle"],
 		["deep", "Шагнуть за икону", "Акт IV, новые враги и Тот, Кто Писал. Победа уже ваша: даже гибель там её не отнимет", "eye"]
@@ -1578,18 +1609,18 @@ func _draw_floating_hud(show_vitals := true) -> void:
 		var m_rect := Rect2(mc - Vector2(20, 20) * ok_grow, Vector2(40, 40) * ok_grow)
 		var hov := register_btn("toast_oklad", m_rect, ok)
 		if hov:
-			oklad_hint = "%s: %s" % [ok.name, ok.desc]
+			oklad_hint = "%s: %s" % [ok.name, _description(ok)]
 		draw_circle(mc + Vector2(1, 3), 21.0 * ok_grow, Color(0, 0, 0, 0.72))
 		draw_circle(mc, 20.0 * ok_grow, Color("241910"))
 		draw_arc(mc, 20.0 * ok_grow, 0, TAU, 32, GOLD_BRIGHT if hov else GOLD, 1.6, true)
 		draw_symbol(String(ok.id), mc, 13.5 * ok_grow)
 
 	# Top-Right: Act Scroll, [? Устав] Tutorial/Rulebook Clasp & Sound Bell
-	var act_r := Rect2(size.x - 314.0, 14.0, 120.0, 40.0)
+	var act_r := Rect2(size.x - 330.0, 14.0, 120.0, 40.0)
 	draw_intent_scroll(act_r, "Акт %d из 3" % int(s.act) if int(s.act) <= eng.LAST_ACT else "За иконой", "", "", false, 16)
 
-	var r_help := Rect2(size.x - 188.0, bar_y, 108.0, bar_h)
-	draw_clasp_button(r_help, "Устав" if touch else "Устав ?", false, true, register_btn("open_rulebook", r_help), 16, "" if touch else "will")
+	var r_help := Rect2(size.x - 204.0, bar_y, 124.0, bar_h)
+	draw_clasp_button(r_help, "Помощь", false, true, register_btn("open_rulebook", r_help), 16)
 
 	var r_snd := Rect2(size.x - 74.0, bar_y, 56.0, bar_h)
 	draw_clasp_button(r_snd, "×" if snd.muted else "", false, true, register_btn("open_settings", r_snd), 38 if touch else 16, "" if snd.muted else "bell")
@@ -1784,14 +1815,15 @@ func _draw_fate_map() -> void:
 	var panel := Rect2(cx - 460.0, 534.0, 920.0, 96.0) if touch else Rect2(cx - 420.0, 550.0, 840.0, 78.0)
 	if not shown.is_empty():
 		draw_board(panel)
-		var about := String(shown.desc)
+		var entry: Dictionary = catalogue.get(shown.id, shown)
+		var about := eng.land_description(s, entry)
 		if not shown.get("foes", []).is_empty(): # who waits matters more than how the place looks
 			about = "%s. %s" % [eng.foe_names(shown.foes), tell(about).substr(maxi(0, tell(about).find("Reward" if lang == "en" else "Награда")))]
-		var has_combo := shown.has("comboText")
+		var has_combo := entry.has("comboText")
 		var desc_r := Rect2(panel.position + Vector2(22.0 if touch else 18.0, 8.0 if touch else 7.0), Vector2(panel.size.x - (44.0 if touch else 36.0), (50.0 if touch else 42.0) if has_combo else panel.size.y - (16.0 if touch else 14.0)))
 		draw_wrapped_centered(font_body, desc_r, String(shown.name) + " · " + about, 17, TEXT_CREAM, 20.0)
 		if has_combo:
-			draw_fit_text(font_body, Vector2(cx, panel.end.y - (14.0 if touch else 12.0)), "✦ " + String(shown.comboText), 15 if touch else 16, panel.size.x - 44.0, Color("ffb3a6") if combo else TEXT_MUTED)
+			draw_fit_text(font_body, Vector2(cx, panel.end.y - (14.0 if touch else 12.0)), "✦ " + String(entry.comboText), 15 if touch else 16, panel.size.x - 44.0, Color("ffb3a6") if combo else TEXT_MUTED)
 	var go_r := Rect2(cx - 190.0, 640.0, 380.0, 54.0) if touch else Rect2(cx - 175.0, 638.0, 350.0, 52.0)
 	draw_clasp_button(go_r, "Ступить · " + String(choices[sel_idx].name), true, true, register_btn("enter_land", go_r, sel_idx), 20 if String(choices[sel_idx].name).length() < 20 else 17)
 
@@ -1811,13 +1843,13 @@ func _foe_look(foe: Dictionary, sc: Vector2) -> Dictionary:
 # Lair of the boss: who waits, what they do and how to hold out
 func _draw_boss_page() -> void:
 	var omen: Dictionary = StoryScript.BOSS_OMENS[boss_page]
-	var col := _draw_story_page("Босс акта %d" % int(s.act) if int(s.act) <= eng.LAST_ACT else "За Чёрной Иконой", String(omen.name).to_upper(), String(omen.text), String(omen.quote))
+	var col := _draw_story_page("Босс акта %d" % int(s.act) if int(s.act) <= eng.LAST_ACT else "За Чёрной Иконой", String(omen.name).to_upper(), String(omen.text), String(omen.quote), 0.0, 420.0)
 	var show := smoothstep(0.75, 1.0, story_reveal)
 	if show > 0.0:
 		for i in omen.rules.size():
-			var y: float = 436.0 + i * 70.0 if touch else 440.0 + i * 62.0
+			var y: float = 454.0 + i * 84.0
 			_draw_medallion(Vector2(col.position.x + 24.0, y + 14.0), 21.0, String(omen.rules[i][0]))
-			draw_story_text(font_body, Vector2(col.position.x + 60.0, y + 8.0), col.size.x - 60.0, String(omen.rules[i][1]), 16, 21.0, show, TEXT_CREAM)
+			draw_story_text(font_body, Vector2(col.position.x + 60.0, y + 8.0), col.size.x - 60.0, String(omen.rules[i][1]), 16, 21.0, show, TEXT_CREAM, 53.0)
 	var r_go := Rect2(col.end.x - 300.0, size.y - 84.0, 300.0, 54.0)
 	draw_clasp_button(r_go, "Принять бой", story_reveal >= 1.0, true, register_btn("face_boss", r_go), 21, "sword")
 
@@ -1876,7 +1908,7 @@ func _show_impacts(snapshot: Array) -> void:
 		hit.start = clock
 		hit.col = CRIMSON_BRIGHT if loss > 0 else FROST
 		fx_hits.append(hit)
-		var label := "−%d" % loss if loss > 0 else "−%d Оберег" % absorbed
+		var label := "−%d" % loss if loss > 0 else "−%d щита" % absorbed
 		motion.spawn_float(hit.pos - Vector2(0, 20), label, hit.col)
 
 func _draw_impacts() -> void:
@@ -1932,7 +1964,7 @@ func _draw_sewing() -> void:
 		draw_physical_card(sew_card, c + aside, Vector2(230, 340), 0.0, Vector2.ONE, {"no_bookmark": true, "iznanka": true})
 	draw_physical_card(sew_card, c - aside, Vector2(230, 340), 0.0, Vector2.ONE * zoom, {
 		"no_bookmark": true, "iznanka": false, "sewing": smoothstep(0.06, 0.76, t)})
-	draw_centered_text(font_title, c - Vector2(0, 220), "Красная Швейня" if shown <= 0.0 else "Новая Химера", 32, GOLD_BRIGHT)
+	draw_centered_text(font_title, c - Vector2(0, 220), "Красная Швейня" if shown <= 0.0 else "Карты сшиты", 32, GOLD_BRIGHT)
 	draw_centered_text(font_title, c + Vector2(0, 218), sew_card.knot.name, 24, TEXT_CREAM)
 	if shown > 0.0:
 		draw_fit_text(font_body, c + Vector2(0, 254), String(sew_card.knot.desc), 18, size.x - 120.0, Color(GOLD, shown))
@@ -1987,7 +2019,7 @@ func _draw_deed(r: Rect2, title: String, effect: String, icon: String, primary: 
 		var ink := Color("7b7064") if not can else (GOLD_BRIGHT if hov else TEXT_CREAM)
 		draw_symbol(icon, Vector2(r.position.x + 32.0, r.get_center().y), 11.0, Color.WHITE if can else Color(0.5, 0.5, 0.5))
 		for h in 2:
-			draw_centered_text(font_title, Vector2(cx + 12.0, r.get_center().y - 3.0 + h * 22.0), halves[h], 17, ink)
+			draw_fit_text(font_title, Vector2(cx + 12.0, r.get_center().y - 3.0 + h * 22.0), halves[h], 17, r.size.x - 64.0, ink)
 		return
 	if effect == "": # a small deed: the name alone, the note under the foes explains it on hover
 		r.position.y += r.size.y * 0.5 - 16.0
@@ -2000,7 +2032,7 @@ func _draw_deed(r: Rect2, title: String, effect: String, icon: String, primary: 
 	draw_centered_text(font_title, Vector2(cx + 9.0, r.position.y + 22.0), title, 17, off if not can else (GOLD_BRIGHT if hov else TEXT_CREAM))
 	grow = was
 	if effect != "":
-		draw_fit_text(font_body, Vector2(cx, r.position.y + 40.0), effect, 16, r.size.x - (52.0 if touch else 36.0), off if not can else GOLD)
+		draw_fit_text(font_body, Vector2(cx, r.position.y + 40.0), effect, 16, r.size.x - (44.0 if touch else 36.0), off if not can else GOLD)
 
 func _combat_sides(b: Dictionary, idx: int) -> String:
 	var hint := ""
@@ -2021,9 +2053,9 @@ func _combat_sides(b: Dictionary, idx: int) -> String:
 	if stage >= 2:
 		_draw_deed(snuff, "Фитиль тлеет" if cool else "Притушить", "", "will", false, can and not preview_flip, over)
 	if over:
-		hint = "−2 Света, +15 Морока. Взять 1 Волю у следующего хода. Фитиль отдыхает один ход."
+		hint = "Перенесите 1 энергию со следующего хода на этот. Цена — 2 Света и +15 Морока. Повторить можно через ход."
 		if not can:
-			hint = "Свеча уже использована." if b.candleUsed else ("Дайте фитилю отдохнуть один ход." if cool else "Нужно 2 доступных единицы Света.")
+			hint = "Свеча уже использована." if b.candleUsed else ("Дайте фитилю отдохнуть один ход." if cool else "Нужно потратить 2 Света.")
 	over = stage >= 2 and register_btn("kindle_blood", blood)
 	if stage >= 2:
 		_draw_deed(blood, "Зажечь кровью", "", "heart", false, not preview_flip and not b.candleUsed and int(s.hp) > 3, over)
@@ -2039,11 +2071,11 @@ func _combat_sides(b: Dictionary, idx: int) -> String:
 	draw_circle_painting(tex_heroes, atlas_cell_rect(tex_heroes, 3, 2, cls.cell.x, cls.cell.y, 0.05), hero_pos, 48, GOLD_BRIGHT)
 	draw_intent_scroll(Rect2(10, base + 45, 182, 38), "%d / %d ОЗ" % [int(s.hp), int(s.maxHp)], "heart", "", false, 18)
 	draw_symbol("ward", Vector2(51, base + 101), 12)
-	draw_centered_text(font_title, Vector2(113, base + 108), "Оберег  %d" % int(b.ward), 18, FROST)
+	draw_fit_text(font_title, Vector2(119, base + 108), "Щит  %d" % int(b.ward), 18, 118.0, FROST)
 	draw_symbol("will", Vector2(51, base + 131), 12)
-	draw_centered_text(font_title, Vector2(112, base + 138), "Воля  %d / %d" % [int(b.will), int(b.maxWill)], 20, GOLD_BRIGHT)
+	draw_fit_text(font_title, Vector2(119, base + 138), "Энергия  %d/%d" % [int(b.will), int(b.maxWill)], 20, 118.0, GOLD_BRIGHT)
 	if int(b.nextWill) != 0:
-		draw_centered_text(font_body, Vector2(101, base + 163), "След. ход  %+d Воли" % int(b.nextWill), 16, TEXT_CREAM)
+		draw_fit_text(font_body, Vector2(101, base + 163), "Следующий ход  %+d" % int(b.nextWill), 16, 176.0, TEXT_CREAM)
 	var rel := Rect2(10, size.y - 66, 182, 52)
 	over = register_btn("use_relic", rel)
 	_draw_deed(rel, String(cls.tool) + say(" [R]"), "уже в деле" if b.relicUsed else String(cls.deed), DataScript.SUITS[cls.suit].icon, not b.relicUsed, not b.relicUsed and not preview_flip, over)
@@ -2060,9 +2092,12 @@ func _combat_sides(b: Dictionary, idx: int) -> String:
 	draw_arc(bowl, 48, -PI * 0.5, -PI * 0.5 + TAU * float(s.madness) / 100, 48, col, 3, true)
 	draw_centered_text(font_title, Vector2(x, 202), "Морок  %d" % int(s.madness), 21, col)
 	gem(bowl + Vector2(0, 48), 4, col) # half of the ring: here the hand turns over
-	var near := int(s.madness) >= 35
-	if iz or near:
-		draw_fit_text(font_body, Vector2(x, 223), ("Припадок в конце хода!" if int(s.madness) + EngineScript.IZ_PULL >= 100 else "Удары +%d · ход +%d" % [eng.iz_toll(s), EngineScript.IZ_PULL]) if iz else "Изнанка через %d" % (50 - int(s.madness)), 16, 176.0, col)
+	var threshold := "Переворот при 50"
+	if iz:
+		threshold = "Припадок в конце хода!" if int(s.madness) + EngineScript.IZ_PULL >= 100 else "Удары +%d · Морок +%d" % [eng.iz_toll(s), EngineScript.IZ_PULL]
+	elif int(s.madness) >= 35:
+		threshold = "До переворота %d" % (50 - int(s.madness))
+	draw_fit_text(font_body, Vector2(x, 224), threshold, 16, 176.0, col)
 	var flip := Rect2(x - 87, 236, 174, deed_h)
 	var show_flip := stage >= 3 or iz or preview_flip
 	over = show_flip and register_btn("toggle_flip", flip)
@@ -2073,7 +2108,7 @@ func _combat_sides(b: Dictionary, idx: int) -> String:
 	var bell := Rect2(x - 87, deed_y, 174, deed_h)
 	over = stage >= 4 and register_btn("ring_bell", bell)
 	if stage >= 4:
-		_draw_deed(bell, "Награда ×2" if b.bellWager else "Ставка", "", "bell", false, not b.bellWager and not preview_flip, over)
+		_draw_deed(bell, "Серебро ×2" if b.bellWager else "Ставка", "", "bell", false, not b.bellWager and not preview_flip, over)
 	if over:
 		hint = "−1 Света. Врагам +22% ОЗ и +2 урона. За победу получите двойное серебро и печать."
 	var seal := Vector2(x, size.y - 96)
@@ -2099,11 +2134,11 @@ func _combat_sides(b: Dictionary, idx: int) -> String:
 	var tint := FROST if hidden else (Color("ff9484") if hp < int(s.hp) else Color("bde3ad"))
 	draw_centered_text(font_title, Vector2(x, py + 60), "ОЗ  ?" if hidden else "ОЗ  %d → %d" % [int(s.hp), hp], 21, tint)
 	if int(prediction.get("heart", 0)) > 0: # Ward that is not on the counter yet, so the sum would look wrong
-		var gain := "+%d Оберега" % int(prediction.heart)
+		var gain := "+%d щита" % int(prediction.heart)
 		draw_symbol("beeswax_heart", Vector2(x - 66 if touch else x - 55, py + (81 if touch else 78)), 10)
 		draw_centered_text(font_body, Vector2(x + 10, py + (88 if touch else 83)), gain, 16, FROST)
 		if hint == _term_hint("forecast"):
-			hint = "Восковое сердце: в конце хода каждая неистраченная Воля даст +%d Оберега, сейчас это %s." % [EngineScript.HEART_WARD, gain]
+			hint = "Восковое сердце: в конце хода каждая единица энергии даст +%d щита, сейчас это %s." % [EngineScript.HEART_WARD, gain]
 	return hint
 
 const PLAY_ROOM := 192.0 # the right end of the board, kept for the button that plays the chosen card
@@ -2114,17 +2149,15 @@ func _battle_note(message: String, preview: bool, rules := [], aside := 0.0) -> 
 	r.size.x -= aside
 	var title := "ТОЛЬКО ПРОСМОТР    ·    F или Esc — вернуться" if preview else ""
 	if title != "":
-		draw_centered_text(font_title, Vector2(size.x * 0.5, r.position.y + 24), title, 18, GOLD_BRIGHT)
+		draw_fit_text(font_title, Vector2(r.get_center().x, r.position.y + 24), title, 18, r.size.x - 24.0, GOLD_BRIGHT)
 		r.position.y += 25
 		r.size.y -= 25
 	if not rules.is_empty():
-		var length := 0
-		for b in rules:
-			length += tell(String(b.text)).length() + 5
-		if length < ((84 if aside > 0.0 else 105) if touch else (150 if aside > 0.0 else 190)) and not preview: # only under a single line
-			draw_centered_text(font_body, Vector2(r.get_center().x, r.end.y - 9.0), "Правая кнопка или глаз на карте: что значат эти слова", 15, Color(TEXT_MUTED, 0.85))
-			r.size.y -= 16.0
-		draw_blocks(r.grow_individual(-12, -8, -12, -8), rules, 17 if length < 170 else 15, 21.0 if length < 170 else 18.0, TEXT_CREAM)
+		var inner := r.grow_individual(-12, -6, -12, -6)
+		if not preview and _lay_blocks(inner, rules, 17, 1.0, TEXT_CREAM, true, false, true) == 0.0:
+			draw_fit_text(font_body, Vector2(r.get_center().x, r.end.y - 11.0), "Правая кнопка или глаз на карте — подробности", 15, inner.size.x, Color(TEXT_MUTED, 0.85))
+			inner.size.y -= 24.0 if touch else 18.0
+		draw_blocks(inner, rules, 17, 20.0, TEXT_CREAM)
 		return
 	message = tell(message)
 	draw_wrapped_centered(font_body, r.grow(-12), message, 17 if message.length() < 165 else 15, TEXT_CREAM, 20.0 if message.length() < 165 else 18.0)
@@ -2270,7 +2303,7 @@ func _draw_battle_stage() -> void:
 			if loss > 0 or absorbed > 0:
 				var portion := float(loss) / float(foe.hp) * bar.size.x
 				draw_rect(Rect2(bar.end.x - portion, bar.position.y, portion, bar.size.y), Color("e27546"))
-				var result := "−%d  →  %d ОЗ" % [loss, forecast.hp] if loss > 0 else "−%d Оберега" % absorbed
+				var result := "−%d  →  %d ОЗ" % [loss, forecast.hp] if loss > 0 else "−%d щита" % absorbed
 				if forecast.hp == 0:
 					result = "−%d  ·  Гибель" % loss
 				draw_intent_scroll(Rect2(sc.x - 92, 196, 184, 38), result, "", "", false, 18)
@@ -2282,16 +2315,16 @@ func _draw_battle_stage() -> void:
 		var ir := Rect2(sc.x - 131, 275, 262, 38)
 		var effects: Array[String] = []
 		if intent.shrouded:
-			draw_intent_scroll(ir, "Шевеление во мгле", "", "", true, 16)
+			draw_intent_scroll(ir, "Действие скрыто", "", "", true, 16)
 			if not b.peekUsed and replay.is_empty():
-				var peek := Rect2(sc.x - 92, 314, 184, 44) if touch else Rect2(sc.x - 68, 314, 136, 31)
+				var peek := Rect2(sc.x - 92, 310, 184, 38) if touch else Rect2(sc.x - 68, 314, 136, 31)
 				draw_clasp_button(peek, "Светить", true, not preview_flip, register_btn("peek_foe", peek, idx), 16, "candle")
 		else:
 			var ic := "sword" if intent.dmg > 0 else ("ward" if intent.ward > 0 else "mirror")
 			var val := maxi(int(intent.dmg), int(intent.ward) if intent.dmg == 0 else 0)
 			draw_intent_scroll(ir, intent.label, ic, str(val) if val else "", false, 16 if String(intent.label).length() > 16 else 18)
 			if intent.ward > 0 and intent.dmg > 0:
-				effects.append("+%d Оберег" % int(intent.ward))
+				effects.append("+%d щита" % int(intent.ward))
 			if intent.mad:
 				effects.append("%+d Морока" % int(intent.mad))
 			if intent.light:
@@ -2299,18 +2332,19 @@ func _draw_battle_stage() -> void:
 			if intent.phobia:
 				effects.append("+Фобия")
 			if not effects.is_empty():
-				draw_centered_text(font_body, Vector2(sc.x, 332), "  ·  ".join(effects), 17, GOLD_BRIGHT)
+				draw_fit_text(font_body, Vector2(sc.x, 332), "  ·  ".join(effects), 17, 264.0, GOLD_BRIGHT)
 		var status := []
 		for field in ["ward", "blight", "burn", "threaded", "daze"]:
 			if foe[field]:
 				status.append({"ic": "thread" if field == "threaded" else field, "val": str(int(foe[field]))})
 		for n in status.size():
-			var chip := Vector2(minf(64.0, 256.0 / status.size()), 32) if touch else Vector2(50, 24)
-			var pos := Vector2(sc.x + (n - (status.size() - 1) * 0.5) * (chip.x + 2.0), (376 if intent.shrouded and not b.peekUsed else 357) if touch else 358)
+			var under_peek: bool = touch and intent.shrouded and not b.peekUsed
+			var chip := Vector2(minf(64.0, 256.0 / status.size()), 26 if under_peek else 32) if touch else Vector2(50, 24)
+			var pos := Vector2(sc.x + (n - (status.size() - 1) * 0.5) * (chip.x + 2.0), 361 if under_peek else 357)
 			var plate := Rect2(pos - chip * 0.5, chip)
 			draw_texture_rect(tex_stat_plate, plate, false)
 			draw_symbol(status[n].ic, pos - Vector2(chip.x * 0.22, 0), 10 if touch else 8)
-			draw_centered_text(font_body, pos + Vector2(chip.x * 0.17, sit(16)), status[n].val, 16, TEXT_CREAM)
+			draw_fit_text(font_body, pos + Vector2(chip.x * 0.17, sit(16)), status[n].val, 16, chip.x * 0.51, TEXT_CREAM)
 			if register_btn("open_term", plate, status[n].ic):
 				hint = FOE_STATUS[status[n].ic]
 	if not aim_path.is_empty() and thread_slack < 0.5:
@@ -2329,9 +2363,7 @@ func _draw_battle_stage() -> void:
 		var card: Dictionary = b.hand[tip]
 		var disp: Dictionary = card.disguise if not card.disguise.is_empty() else card
 		var iz: bool = (eng.is_iznanka(s) != preview_flip) and not disp.isPhobia
-		note_rules = [lead_block(String((disp.reverse if iz else disp.face).name) + ":")] + _rule_blocks(disp, iz)
-		if disp.stitched and not disp.get("knot", {}).is_empty():
-			note_rules.append({"icon": "", "text": String(disp.knot.name), "sep": "  ·  "})
+		note_rules = [lead_block(String((disp.reverse if iz else disp.face).name) + ":")] + _rule_blocks(disp, iz, true)
 		if not prediction.ok:
 			note_rules.push_front(lead_block(prediction.msg))
 			note_rules[1].sep = "   "
@@ -2443,41 +2475,24 @@ func _draw_held_card(card: Dictionary, from: Vector2, csize: Vector2, foretold: 
 	var rise := smoothstep(0.0, 1.0, clampf((clock - finger_time - HOLD_TIME) / 0.14, 0.0, 1.0))
 	draw_physical_card(card, from.lerp(rest, rise), csize.lerp(full, rise), 0.0, Vector2.ONE, {"iznanka": eng.is_iznanka(s) != preview_flip, "no_bookmark": true})
 
-# What the words of a rule are called in the book of terms; a longer match goes first
-const RULE_TERMS := [["На Свету", "zones"], ["Во Тьме", "zones"], ["Химер", "chimera"], ["Сшивает", "chimera"], ["Порч", "blight"], ["Опал", "burn"], ["Оцепенение", "daze"],
-	["нить", "thread"], ["Фоби", "phobia"], ["печатью", "seal"], ["Золотит", "seal"], ["урон", "damage"], ["ур.", "damage"], ["Оберег", "ward"], ["ОЗ", "hp"], ["Вол", "will"],
-	["Тянет", "draw"], ["Свет", "candle"], ["Морок", "madness"], ["Сгорает", "exhaust"], ["Сжигает", "exhaust"]]
-
-# The held card in plain words: [icon, rule, what its word means]. Each term is explained once:
-# under the first rule that names it, or in a row of its own.
+# Each effect carries its own help link. A second effect of the same kind needs no second explanation.
 func _held_rows(card: Dictionary, iz: bool) -> Array:
 	var rows := []
-	var told := []
-	var rest := []
+	var told := {}
 	for row in eng.effect_rows(s, card, iz):
-		var line := String(row[1])
+		var id: String = row[3]
 		var mean := ""
-		for pair in RULE_TERMS:
-			if not line.contains(pair[0]):
-				continue
-			line = line.replace(pair[0], "")
-			if pair[1] in told:
-				continue
-			if mean == "" and not pair[1] in rest:
-				mean = String(DataScript.SEALS.gold.desc if pair[0] == "Золотит" else LoreScript.TERMS[pair[1]].short)
-				told.append(pair[1])
-			elif not pair[1] in rest:
-				rest.append(pair[1])
+		if not told.has(id):
+			mean = String(DataScript.SEALS.gold.desc if id == "seal" and row[0] == "oklad" else LoreScript.TERMS[id].short)
+			told[id] = true
 		rows.append([row[0], row[1], mean])
+	if card.isPhobia and not told.has("phobia"):
+		rows.append(["sign_phobia", LoreScript.TERMS.phobia.name, LoreScript.TERMS.phobia.short])
 	var seal := String(card.get("seal", ""))
 	if seal != "":
 		rows.append(["oklad", String(DataScript.SEALS[seal].name), String(DataScript.SEALS[seal].desc)])
 	if card.stitched and not card.get("knot", {}).is_empty():
-		rows.append(["thread", String(card.knot.name), String(card.knot.desc)])
-	for id in rest + eng.card_terms(card, [iz]):
-		if not id in told:
-			told.append(id)
-			rows.append([LoreScript.TERMS[id].icon, String(LoreScript.TERMS[id].name), String(LoreScript.TERMS[id].short)])
+		rows.append(["thread", String(card.knot.name), _description(card.knot)])
 	return rows
 
 func _sum(heights: Array) -> float:
@@ -2546,7 +2561,7 @@ func _foretold() -> Array:
 		if loss > 0:
 			out.append([foe.name, "Гибель" if int(after.hp) == 0 else "%d → %d ОЗ" % [int(foe.hp), int(after.hp)]])
 		elif absorbed > 0:
-			out.append([foe.name, "−%d Оберега" % absorbed])
+			out.append([foe.name, "−%d щита" % absorbed])
 	return out
 
 func _lesson_visible() -> bool:
@@ -2619,7 +2634,8 @@ func _draw_tutorial_callout() -> void:
 	for f in spots:
 		rim(cut(f, 10.0), Color(GOLD_BRIGHT, glow), 2.6)
 
-	var r := Rect2(201, size.y - 370, size.x - 402, 112) if touch else Rect2(201, size.y - 366, size.x - 402, 100)
+	# Status chips occupy the space above the battle lesson, even on the first turn.
+	var r := Rect2(201, size.y - 346, size.x - 402, 92)
 	if scr == "fate":
 		r = Rect2(size.x * 0.5 - 470.0, 506.0, 940.0, 124.0) if touch else Rect2(size.x * 0.5 - 370.0, 516.0, 740.0, 112.0)
 	elif scr == "stitch":
@@ -2627,17 +2643,21 @@ func _draw_tutorial_callout() -> void:
 	plaque(r)
 	var tall := scr == "stitch"
 	var tw := r.size.x - (44.0 if tall else 206.0)
-	pen(font_title, r.position + Vector2(22, 31), String(info.title), HORIZONTAL_ALIGNMENT_LEFT, -1, 20, GOLD_BRIGHT)
+	var title_y := 27.0 if scr == "battle" else 31.0
+	pen(font_title, r.position + Vector2(22, title_y), String(info.title), HORIZONTAL_ALIGNMENT_LEFT, tw, 20, GOLD_BRIGHT)
 	var nth := BATTLE_LESSONS.find(step_id)
 	if nth >= 0:
 		var nx := r.position.x + 34.0 + wide(font_title, String(info.title), 20).x
-		pen(font_body, Vector2(nx, r.position.y + 30.0), "урок %d из %d" % [nth + 1, BATTLE_LESSONS.size()], HORIZONTAL_ALIGNMENT_LEFT, -1, 16, GOLD)
-	var words := String(info.text)
+		pen(font_body, Vector2(nx, r.position.y + title_y), "урок %d из %d" % [nth + 1, BATTLE_LESSONS.size()], HORIZONTAL_ALIGNMENT_LEFT, -1, 16, GOLD)
+	var words := String(info.get("text", ""))
+	if step_id == "battle_relic":
+		words = EngineScript.kit_class(s.classId, int(s.get("kit", 0))).relic_desc
 	if step_id == "battle_candle" and eng.dark_attack(s) == 0:
-		words = "Она светит слева направо. При 4–5 Света освещённые враги бьют на 2 слабее. Во тьме прячут удар, но Шептунью сильнее не бьют."
-	draw_story_text(font_body, r.position + Vector2(22, 55), tw, words, 16, 20.0, 1.0, TEXT_CREAM, r.size.y - (122.0 if tall else 65.0))
-	var next := Rect2(r.end.x - 166.0, r.end.y - (94.0 if touch else 88.0), 150.0, 42.0 if touch else 38.0)
-	var skip := Rect2(r.end.x - 166.0, r.end.y - (49.0 if touch else 48.0), 150.0, 42.0 if touch else 36.0)
+		words = "При 4–5 Света освещённые враги бьют на 2 слабее. В темноте они скрывают ход, но урона Шептунье не прибавляют."
+	var words_y := title_y + 24.0
+	draw_story_text(font_body, r.position + Vector2(22, words_y), tw, words, 16, 20.0, 1.0, TEXT_CREAM, r.size.y - words_y - (67.0 if tall else 12.0))
+	var next := Rect2(r.end.x - 166.0, r.get_center().y - 42.0, 150.0, 41.0)
+	var skip := Rect2(r.end.x - 166.0, r.get_center().y + 1.0, 150.0, 41.0)
 	if tall:
 		next.position.y = r.end.y - 52.0
 		skip.position = Vector2(r.position.x + 16.0, r.end.y - 52.0)
@@ -2701,7 +2721,7 @@ func _advance_tutorial(expected_prefix := "") -> void:
 func _draw_stitch_workshop() -> void:
 	_draw_floating_hud(true)
 
-	draw_intent_scroll(Rect2(34.0, 64.0, 540.0, 42.0), "Красная Швейня · Выберите две карты для Химеры", "thread", "", false, 16)
+	draw_intent_scroll(Rect2(34.0, 64.0, 540.0, 42.0), "Красная Швейня · Выберите две карты", "thread", "", false, 16)
 	var r_skip := Rect2(590.0, 66.0, 330.0, 46.0) if touch else Rect2(590.0, 64.0, 240.0, 42.0)
 	draw_clasp_button(r_skip, "Вернуться в лавку" if s.has("seamPaid") else "Перевязать раны (+14 ОЗ)", false, true, register_btn("stitch_skip_heal", r_skip), 16, "heart")
 
@@ -2732,32 +2752,33 @@ func _draw_stitch_workshop() -> void:
 
 	if stitch_a >= 0 and stitch_b >= 0 and stitch_a != stitch_b and stitch_a < s.deck.size() and stitch_b < s.deck.size():
 		var preview := eng.stitch_cards(s.deck[stitch_a], s.deck[stitch_b], String(s.get("stitchBonusSeal", "")), s.classId == "stitcher", true)
-		draw_centered_text(font_title, Vector2(acx, 158.0), "Тайный шов · " + String(preview.knot.name), 23, Color("ffa69e"))
+		draw_fit_text(font_title, Vector2(acx, 158.0), "Бонус · " + String(preview.knot.name), 23, alt_r.size.x - 40.0, Color("ffa69e"))
 		draw_fit_text(font_body, Vector2(acx, 181.0), String(preview.knot.desc), 16, alt_r.size.x - 40.0, TEXT_CREAM)
 
-		var psize := Vector2(156.0, 230.0)
+		var psize := Vector2(138.0, 202.0)
 		_draw_side_title(Vector2(acx - 95.0, 212.0), false, "Лик")
-		draw_physical_card(preview, Vector2(acx - 95.0, 340.0), psize, -0.03, Vector2.ONE, {"iznanka": false, "no_bookmark": true})
+		draw_physical_card(preview, Vector2(acx - 95.0, 328.0), psize, -0.03, Vector2.ONE, {"iznanka": false, "no_bookmark": true})
 		_draw_side_title(Vector2(acx + 95.0, 212.0), true, "Изнанка")
-		draw_physical_card(preview, Vector2(acx + 95.0, 340.0), psize, 0.03, Vector2.ONE, {"iznanka": true, "no_bookmark": true})
+		draw_physical_card(preview, Vector2(acx + 95.0, 328.0), psize, 0.03, Vector2.ONE, {"iznanka": true, "no_bookmark": true})
+		register_btn("inspect_card_obj", Rect2(acx - 174.0, 220.0, 348.0, 216.0), preview)
 
-		draw_blocks(Rect2(alt_r.position.x + 24.0, 468.0, alt_r.size.x - 48.0, 62.0), [lead_block("Лик:")] + _rule_blocks(preview, false), 16, 20.0, TEXT_CREAM)
-		draw_blocks(Rect2(alt_r.position.x + 24.0, 538.0, alt_r.size.x - 48.0, 62.0), [lead_block("Изнанка:")] + _rule_blocks(preview, true), 16, 20.0, Color("ffc4cc"))
+		draw_blocks(Rect2(alt_r.position.x + 20.0, 437.0, alt_r.size.x - 40.0, 82.0), [lead_block("Лик:")] + _rule_blocks(preview, false, true), 16, 19.0, TEXT_CREAM)
+		draw_blocks(Rect2(alt_r.position.x + 20.0, 525.0, alt_r.size.x - 40.0, 82.0), [lead_block("Изнанка:")] + _rule_blocks(preview, true, true), 16, 19.0, Color("ffc4cc"))
 
 		var r_sew := Rect2(acx - 150.0, 616.0, 300.0, 50.0)
-		draw_clasp_button(r_sew, "Сшить алой нитью", true, true, register_btn("confirm_stitch", r_sew), 20, "thread")
+		draw_clasp_button(r_sew, "Сшить карты", true, true, register_btn("confirm_stitch", r_sew), 20, "thread")
 	elif not (s.get("tutorial", false) and s.get("tutStep", "") == "stitch_intro"): # the lesson says the same
 		draw_symbol("thread", Vector2(acx, 310.0), 28.0)
 		draw_wrapped_centered(font_body, Rect2(alt_r.position.x + 42.0, 350.0, alt_r.size.x - 84.0, 90.0),
-			"Выберите две любые карты слева, чтобы увидеть Химеру на Лике и на Изнанке. Шов прибавляет 1 Волю к цене старшей карты (без наценки: карты за 0 Воли и первый шов Красной Швеи).", 16, TEXT_MUTED, 22.0)
+			"Выберите две карты слева. Здесь появятся обе стороны новой карты, её цена и бонус.", 16, TEXT_MUTED, 22.0)
 
 # ==================== 6. SEAL WORKSHOP, SHOP, REST, EVENT, REWARD, END ====================
 func _draw_seal_workshop() -> void:
 	_draw_floating_hud(true)
-	draw_intent_scroll(Rect2(34.0, 64.0, 480.0, 42.0), "Иконописная келья · Печати и Позолота", "candle", "", false, 16)
+	draw_intent_scroll(Rect2(34.0, 64.0, 480.0, 42.0), "Келья · Выберите карту и печать", "candle", "", false, 16)
 	if eng.count_phobias(s) > 0:
 		var rp := Rect2(530.0, 64.0, 195.0, 42.0)
-		draw_clasp_button(rp, "Смыть Фобию", true, true, register_btn("purge_phobia_leave", rp), 15)
+		draw_clasp_button(rp, "Убрать Фобию", true, true, register_btn("purge_phobia_leave", rp), 15)
 	var rl := Rect2(736.0, 64.0, 148.0, 42.0)
 	draw_clasp_button(rl, "Уйти →", false, true, register_btn("leave_node", rl), 15)
 
@@ -2829,13 +2850,9 @@ func _draw_shop_screen() -> void:
 			var y := 172.0 + (112.0 if side else 0.0)
 			pen(font_title, Vector2(left + 190.0, y), "Изнанка" if side else "Лик", HORIZONTAL_ALIGNMENT_LEFT, -1, 18, Color("ff9caa") if side else GOLD_BRIGHT)
 			var rules := _rule_blocks(off.card, side)
-			var row_y := y + 22.0
-			grow = 0.5 # the rows of both sides share one short column
-			for k in rules.size(): # one effect per line while they fit; a long one pushes the rest down
-				if k > 0:
-					row_y += 19.0 if rules.size() < 5 else 16.0
-				row_y = draw_blocks(Rect2(left + 190.0, row_y, stride - 218.0, 0), [rules[k]], 16 if rules.size() < 5 else 15, 17.0, Color("ffc4cc") if side else TEXT_CREAM, false)
-			grow = 1.0
+			for rule in rules:
+				rule.newline = true
+			draw_blocks(Rect2(left + 190.0, y + 23.0, stride - 218.0, 64.0 if not side else 86.0), rules, 16, 18.0, Color("ffc4cc") if side else TEXT_CREAM, false)
 		var br := Rect2(board.get_center().x - 110.0, 408.0, 220.0, 44.0)
 		var can_buy := (not bool(off.sold)) and int(s.silver) >= int(off.price)
 		draw_clasp_button(br, "Куплено" if bool(off.sold) else "%d серебра" % int(off.price), can_buy, can_buy, register_btn("buy_card", br, i), 17, "silver")
@@ -2845,24 +2862,24 @@ func _draw_shop_screen() -> void:
 	if not sh.okladOffer.is_empty():
 		var ok_r := Rect2(mid + 110.0, 488.0, 510.0, 162.0)
 		plaque(ok_r)
-		draw_centered_text(font_title, Vector2(ok_r.get_center().x, 526.0), "Чёрный Оклад · " + String(sh.okladOffer.oklad.name), 21, GOLD_BRIGHT)
-		draw_wrapped_centered(font_body, Rect2(ok_r.position.x + 28.0, 536.0, ok_r.size.x - 56.0, 52.0), String(sh.okladOffer.oklad.desc), 16, TEXT_CREAM, 19.0)
+		draw_fit_text(font_title, Vector2(ok_r.get_center().x, 526.0), "Талисман · " + String(sh.okladOffer.oklad.name), 21, ok_r.size.x - 36, GOLD_BRIGHT)
+		draw_wrapped_centered(font_body, Rect2(ok_r.position.x + 28.0, 536.0, ok_r.size.x - 56.0, 52.0), _description(sh.okladOffer.oklad), 16, TEXT_CREAM, 19.0)
 		var bo := Rect2(ok_r.get_center().x - 115.0, low.position.y, 230.0, low.size.y)
 		var can_ok: bool = (not bool(sh.okladOffer.sold)) and int(s.silver) >= int(sh.okladOffer.price) and (s.oklads as Array).size() < 5
-		draw_clasp_button(bo, "В киоте" if bool(sh.okladOffer.sold) else "Купить · %d сер." % int(sh.okladOffer.price), can_ok, can_ok, register_btn("buy_oklad", bo), 16, "silver")
+		draw_clasp_button(bo, "Куплено" if bool(sh.okladOffer.sold) else "Купить · %d сер." % int(sh.okladOffer.price), can_ok, can_ok, register_btn("buy_oklad", bo), 16, "silver")
 		_draw_medallion(Vector2(ok_r.position.x + 48.0, 616.0), 27.0, String(sh.okladOffer.oklad.id), "", true)
 
 	var pr_r := Rect2(mid + 660.0, 488.0, 510.0, 162.0)
 	plaque(pr_r)
-	draw_centered_text(font_title, Vector2(pr_r.get_center().x, 526.0), "Отчитка и шов", 21, GOLD_BRIGHT)
-	draw_wrapped_centered(font_body, Rect2(pr_r.position.x + 28.0, 536.0, pr_r.size.x - 56.0, 52.0), "Сожгите карту колоды: Фобия вдобавок исцелит 6 ОЗ. Или сшейте две карты в Химеру." if touch else "Сожгите карту колоды: Фобия вдобавок исцелит 6 ОЗ, следующая отчитка дороже на %d. Или сшейте две карты в Химеру." % eng.PURGE_STEP, 15, TEXT_CREAM, 18.0)
+	draw_centered_text(font_title, Vector2(pr_r.get_center().x, 526.0), "Изменить колоду", 21, GOLD_BRIGHT)
+	draw_wrapped_centered(font_body, Rect2(pr_r.position.x + 28.0, 536.0, pr_r.size.x - 56.0, 52.0), "Удалите карту навсегда или сшейте две в одну. За удаление Фобии +6 ОЗ." if touch else "Удалите карту навсегда или сшейте две в одну. За Фобию +6 ОЗ. Следующее удаление дороже на %d." % eng.PURGE_STEP, 15, TEXT_CREAM, 18.0)
 	var bp := Rect2(pr_r.get_center().x - 230.0, low.position.y, 226.0, low.size.y)
 	var b_sew := Rect2(pr_r.get_center().x + 4.0, low.position.y, 226.0, low.size.y)
 	var sewn: bool = sh.get("seamSold", false)
 	var can_sew: bool = not sewn and int(s.silver) >= eng.SEAM_PRICE
 	draw_clasp_button(b_sew, "Сшито" if sewn else "Сшить · %d сер." % eng.SEAM_PRICE, can_sew, can_sew, register_btn("buy_seam", b_sew), 16, "thread")
 	var can_p := int(s.silver) >= int(sh.purgePrice)
-	draw_clasp_button(bp, "Отчитать · %d сер." % int(sh.purgePrice), can_p, can_p, register_btn("buy_purge", bp), 16, "burn")
+	draw_clasp_button(bp, "Удалить · %d сер." % int(sh.purgePrice), can_p, can_p, register_btn("buy_purge", bp), 16, "burn")
 
 func _draw_rest_screen() -> void:
 	var col := _draw_story_page("Привал", "Погорелый скит", "Среди обугленных брёвен ещё тлеет жар лампадного масла. До рассвета хватит сил на одно дело.", "", 40.0)
@@ -2870,7 +2887,7 @@ func _draw_rest_screen() -> void:
 	var heal_amt := maxi(12, int(round(float(s.maxHp) * 0.35)))
 	var opts := [
 		["heal", "Обогреться у углей", "ОЗ уже полны, только −15 Морока" if int(s.hp) >= int(s.maxHp) else "ОЗ %d → %d и −15 Морока" % [int(s.hp), mini(int(s.maxHp), int(s.hp) + heal_amt)], "heart"],
-		["forge", "Закалить карты", "Две карты на выбор навсегда получат +3 к силе", "sword"],
+		["forge", "Усилить карты", "Две карты на выбор навсегда получат +3 к силе", "sword"],
 		["iznanka", "Вглядеться в угли", "Случайная карта получит Позолоту (×1.5), но Морок станет 65", "mirror"]
 	]
 	for i in opts.size():
@@ -2881,7 +2898,7 @@ func _draw_defeat_screen() -> void:
 	var ec := eng.extract_echo(s)
 	var msg := "Путник сгинул в метели, но опыт боёв остался." if int(s.act) <= eng.LAST_ACT else "Путник остался по ту сторону киота. Но Чёрная Икона расколота, и над Поморьем уже светает: поход засчитан победой."
 	if not ec.is_empty():
-		msg += " Последняя Химера стала Эхом павших: её можно найти у могилы в новом походе."
+		msg += " Последняя сшитая карта стала Эхом павших: её можно найти у могилы в новом походе."
 	var col := _draw_story_page("%s · Акт %d, шаг %d" % [s.className, int(s.act), int(s.step)], "СВЕЧА ПОГАСЛА ВО МГЛЕ", msg, "", 140.0)
 	_draw_run_summary(col)
 
@@ -2901,8 +2918,8 @@ func _draw_run_summary(col: Rect2) -> void:
 	var found: Array = s.get("found", []).map(func(id): return Discoveries.entry(id))
 	if not found.is_empty():
 		pen(font_title, Vector2(x, 446.0 + dy), "Найдено в пути", HORIZONTAL_ALIGNMENT_LEFT, -1, 20, GOLD_BRIGHT)
-		var y := draw_story_text(font_body, Vector2(x, 471.0 + dy), col.size.x - 180.0, _found_text(found), 16, 21.0, 1.0, TEXT_CREAM)
-		pen(font_body, Vector2(x, y + 25.0), "Весь список: Иконостас → Открытия", HORIZONTAL_ALIGNMENT_LEFT, -1, 16, TEXT_MUTED)
+		var y := draw_story_text(font_body, Vector2(x, 471.0 + dy), col.size.x - 180.0, _found_text(found), 16, 21.0, 1.0, TEXT_CREAM, 104.0 - dy)
+		pen(font_body, Vector2(x, y + 25.0), "Весь список: коллекция → Открытия", HORIZONTAL_ALIGNMENT_LEFT, -1, 16, TEXT_MUTED)
 	var by := size.y - 90.0
 	var r_cover := Rect2(x, by, 190.0, 54.0)
 	draw_clasp_button(r_cover, "К обложке", false, true, register_btn("finish_to_cover", r_cover), 18)
@@ -2912,6 +2929,7 @@ func _draw_run_summary(col: Rect2) -> void:
 func _draw_event_screen() -> void:
 	_draw_floating_hud(true)
 	var ev: Dictionary = s.currentEvent
+	var current: Array = event_text.get(ev.id, ev.choices)
 	var arch_r := Rect2(size.x * 0.5 - 572.0, 104.0, 372.0, 520.0)
 	var art: Array = ev.get("art", [])
 	if art.size() == 3:
@@ -2927,7 +2945,9 @@ func _draw_event_screen() -> void:
 	for i in ev.choices.size():
 		var ch: Dictionary = ev.choices[i]
 		var can := eng.can_choose(s, ch)
-		var parts := tell(String(ch.label)).split(" · ", true, 1)
+		var same: bool = i < current.size() and current[i].fx == ch.fx and current[i].get("cost", 0) == ch.get("cost", 0)
+		var label: String = current[i].label if same else ch.label
+		var parts := tell(label).split(" · ", true, 1)
 		var br := Rect2(cx - 346.0, 320.0 + i * 98.0, 692.0, 92.0) if touch else Rect2(cx - 330.0, 334.0 + i * 88.0, 660.0, 76.0)
 		var hov := register_btn("event_choice", br, i) and can
 		var look := _event_look(ch)
@@ -2947,9 +2967,9 @@ func _draw_reward_screen() -> void:
 		var taking := bool(rw.get("takeOklad", true))
 		var ok_r := Rect2(cx - 395.0, 146.0, 590.0, 54.0)
 		draw_board(ok_r, false, false, taking)
-		draw_wrapped_centered(font_body, ok_r.grow_individual(-16.0, -4.0, -16.0, -4.0), "Оклад «%s»: %s" % [String(rw.oklad.name), String(rw.oklad.desc)], 16, TEXT_CREAM if taking else TEXT_MUTED, 19.0)
+		draw_wrapped_centered(font_body, ok_r.grow_individual(-16.0, -4.0, -16.0, -4.0), "Талисман «%s» · %s" % [String(rw.oklad.name), _description(rw.oklad)], 16, TEXT_CREAM if taking else TEXT_MUTED, 19.0)
 		var ot := Rect2(cx + 207.0, 151.0, 188.0, 44.0)
-		draw_clasp_button(ot, "Беру оклад" if taking else "Без оклада", taking, true, register_btn("toggle_reward_oklad", ot), 16, String(rw.oklad.id))
+		draw_clasp_button(ot, "Беру талисман" if taking else "Без талисмана", taking, true, register_btn("toggle_reward_oklad", ot), 16, String(rw.oklad.id))
 
 	var csize := Vector2(162.0, 240.0)
 	var cy := 342.0 if not rw.oklad.is_empty() else 322.0
@@ -2966,13 +2986,13 @@ func _draw_reward_screen() -> void:
 			shown = rw.cards[i]
 	var note := Rect2(cx - 400.0, cy + 184.0, 800.0, 80.0)
 	if shown.is_empty():
-		draw_wrapped_centered(font_body, note.grow(-4.0), ("Закалка +%d к урону и Оберегу уже в числах. " % int(rw.temper) if int(rw.get("temper", 0)) > 0 else "") + ("Наведите на карту, чтобы прочесть обе стороны." if int(rw.get("picks", 1)) == 1 else "Дырявый кошель: возьмите две карты."), 16, TEXT_MUTED)
+		draw_wrapped_centered(font_body, note.grow(-4.0), ("Бонус +%d к урону и щиту уже учтён. " % int(rw.temper) if int(rw.get("temper", 0)) > 0 else "") + ("Наведите на карту, чтобы прочесть обе стороны." if int(rw.get("picks", 1)) == 1 else "Дырявый кошель: возьмите две карты."), 16, TEXT_MUTED)
 	else:
 		_draw_sides_note(shown, note)
 
 	if rw.get("seam", false):
 		var r_sew := Rect2(cx + 162.0, 604.0, 250.0, 54.0) if touch else Rect2(cx + 160.0, 608.0, 235.0, 44.0)
-		draw_clasp_button(r_sew, "Шов вместо карты", true, true, register_btn("claim_reward_card", r_sew, eng.SEAM_PICK), 16, "thread")
+		draw_clasp_button(r_sew, "Сшить вместо карты", true, true, register_btn("claim_reward_card", r_sew, eng.SEAM_PICK), 16, "thread")
 	var r_new := Rect2(cx - 412.0, 604.0, 276.0, 54.0) if touch else Rect2(cx - 395.0, 608.0, 230.0, 44.0)
 	var can_new := int(s.silver) >= eng.reroll_price(s)
 	draw_clasp_button(r_new, "Другие карты · %d сер." % eng.reroll_price(s), can_new, can_new, register_btn("reroll_reward", r_new), 16, "silver")
@@ -2987,7 +3007,7 @@ func _draw_end_screen() -> void:
 		msg = String(StoryScript.TRUE_ENDINGS[s.classId])
 	elif eng.boss_of(s, eng.LAST_ACT) == "boss_white_mother":
 		msg = String(StoryScript.MOTHER_ENDINGS[s.classId])
-	var col := _draw_story_page("%s · Обет %d · Сорок первое утро" % [s.className, int(s.vow)], "СОЛНЦЕ НАД ПОМОРЬЕМ" if deep else "ЧЁРНАЯ ИКОНА РАСКОЛОТА", msg, "", 140.0)
+	var col := _draw_story_page("%s · Сложность %d · Сорок первое утро" % [s.className, int(s.vow)], "СОЛНЦЕ НАД ПОМОРЬЕМ" if deep else "ЧЁРНАЯ ИКОНА РАСКОЛОТА", msg, "", 140.0)
 	_draw_run_summary(col)
 
 # ==================== OVERLAY FOLIOS (INSPECT, DECK, CODEX, 5-page_r ILLUSTRATED RULEBOOK) ====================
@@ -2995,11 +3015,11 @@ func _draw_end_screen() -> void:
 var page_r: Rect2: # a long phone screen gives the page all its width
 	get: return Rect2(50, 40, maxf(1180.0, size.x - 100.0) if touch else 1180.0, 640)
 const FOE_STATUS := {
-	"ward": "Оберег поглощает урон, пока враг снова не начнёт действовать.",
-	"blight": "Порча ранит в обход Оберега перед ударом врага, затем слабеет на 1.",
-	"burn": "Опала жжёт перед ударом врага и слабеет на 2.",
+	"ward": "Щит поглощает урон, пока враг снова не начнёт действовать.",
+	"blight": "Яд ранит в обход щита перед ударом врага, затем слабеет на 1.",
+	"burn": "Огонь жжёт перед ударом врага и слабеет на 2.",
 	"thread": "Алая нить передаёт половину прямого удара другим связанным врагам.",
-	"daze": "Оцепенение ослабляет удар врага на 40%."
+	"daze": "Ослабление снижает урон от удара на 40%."
 }
 
 func _open_foe(slot: int) -> void:
@@ -3050,10 +3070,11 @@ func _card_notes(card: Dictionary) -> Array:
 	if seal != "":
 		out.append(["oklad", String(DataScript.SEALS[seal].name), String(DataScript.SEALS[seal].desc), "seal"])
 	if card.stitched and not card.get("knot", {}).is_empty():
-		out.append(["thread", "Тайный шов · " + String(card.knot.name), String(card.knot.desc) + ".", "chimera"])
+		out.append(["thread", "Бонус · " + String(card.knot.name), _description(card.knot) + ".", "chimera"])
 	if int(card.get("permBonus", 0)) > 0:
-		out.append(["sword", "Закалка +%d" % int(card.permBonus), "Прибавка к урону и Оберегу карты, навсегда. Она уже в числах.", "damage"])
-	for id in eng.card_terms(card):
+		out.append(["sword", "Усиление +%d" % int(card.permBonus), "Прибавка к урону и щиту уже учтена.", "damage"])
+	var back: bool = eng.is_iznanka(s) != preview_flip
+	for id in eng.card_terms(card, [back, not back]):
 		var term: Dictionary = LoreScript.TERMS[id]
 		out.append([term.icon, term.name, term.short, id])
 	if not card.isPhobia:
@@ -3064,29 +3085,56 @@ func _card_notes(card: Dictionary) -> Array:
 func _draw_inspect_overlay() -> void:
 	_page_back()
 	var cx := 352.0
-	draw_centered_text(font_title, Vector2(cx, 88.0), "Осмотр на просвет", 28, GOLD_BRIGHT)
+	draw_centered_text(font_title, Vector2(cx, 88.0), "Как работает карта", 28, GOLD_BRIGHT)
 	var csize := Vector2(188.0, 278.0)
 
 	if bool(inspect_card.get("isPhobia", false)):
 		draw_physical_card(inspect_card, Vector2(cx, 280.0), csize, 0.0, Vector2.ONE, {"iznanka": false, "reveal": true, "no_bookmark": true})
 		draw_blocks(Rect2(cx - 250.0, 440.0, 500.0, 40.0), [lead_block("Если разыграть:")] + _rule_blocks(inspect_card, false), 16, 20.0, TEXT_CREAM)
 	else:
+		var rules := [_rule_blocks(inspect_card, false), _rule_blocks(inspect_card, true)]
+		var extra := 0.0
+		if inspect_card.stitched:
+			# Keep long lists legible by borrowing space from the two illustrations equally.
+			var was := grow
+			grow = 0.0
+			for actions in rules:
+				var lines_h := _lay_blocks(Rect2(0, 0, 268.0, 0), actions, 16, 20.0, TEXT_CREAM, true, false, true)
+				extra = maxf(extra, minf(66.0, lines_h + 16.0 - 112.0))
+			grow = was
+			csize *= (csize.y - extra) / csize.y
 		for side in [false, true]:
 			var sx := cx + (145.0 if side else -145.0)
 			_draw_side_title(Vector2(sx, 122.0), side, "Изнанка · Морок от 50" if side else "Лик · Морок до 49")
-			draw_physical_card(inspect_card, Vector2(sx, 276.0), csize, 0.02 if side else -0.02, Vector2.ONE, {"iznanka": side, "reveal": true, "no_bookmark": true})
-			draw_blocks(Rect2(sx - 134.0, 426.0, 268.0, 112.0), _rule_blocks(inspect_card, side), 16, 20.0, Color("ffc8d4") if side else TEXT_CREAM)
-		_draw_shrine_taper(Vector2(cx, 392.0), 28.0, 0.62, 0.5)
+			draw_physical_card(inspect_card, Vector2(sx, 276.0 - extra * 0.5), csize, 0.02 if side else -0.02, Vector2.ONE, {"iznanka": side, "reveal": true, "no_bookmark": true})
+			draw_blocks(Rect2(sx - 134.0, 426.0 - extra, 268.0, 112.0 + extra), rules[int(side)], 16, 20.0, Color("ffc8d4") if side else TEXT_CREAM)
+		_draw_shrine_taper(Vector2(cx, 392.0 - extra), 28.0, 0.62, 0.5)
 	draw_trim_divider(Vector2(cx, 552.0), 420.0, GOLD_DIM)
-	draw_wrapped_centered(font_body, Rect2(cx - 262.0, 562.0, 524.0, 46.0), String(inspect_card.get("lore", "")), 16, TEXT_MUTED, 19.0)
+	var lore := EngineScript.STITCHED_LORE if inspect_card.stitched else String(inspect_card.get("lore", ""))
+	draw_wrapped_centered(font_body, Rect2(cx - 262.0, 562.0, 524.0, 46.0), lore, 16, TEXT_MUTED, 19.0)
 	_page_close(cx)
 
 	# The words of the card, each opens its own page
 	var x := 676.0
 	draw_line(Vector2(x - 22.0, 72.0), Vector2(x - 22.0, 648.0), Color(GOLD_DIM, 0.5), 1.0)
-	pen(font_title, Vector2(x, 90.0), "Что это значит", HORIZONTAL_ALIGNMENT_LEFT, -1, 24, GOLD_BRIGHT)
+	pen(font_title, Vector2(x, 92.0), "Пояснения", HORIZONTAL_ALIGNMENT_LEFT, -1, 24, GOLD_BRIGHT)
 	var notes := _card_notes(inspect_card)
-	var px := 15 if notes.size() <= 8 else (14 if notes.size() <= 10 else 13)
+	var pages := ceili(float(notes.size()) / NOTES_PER_PAGE)
+	var y := 110.0
+	if pages > 1:
+		var first := inspect_notes_page * NOTES_PER_PAGE
+		notes = notes.slice(first, first + NOTES_PER_PAGE)
+		var middle := page_r.end.x - 158.0
+		draw_centered_text(font_title, Vector2(middle, 92.0), "%d / %d" % [inspect_notes_page + 1, pages], 18, TEXT_CREAM)
+		for step in [-1, 1]:
+			var btn := Rect2(middle + 80.0 * step - 36.0, 60.0, 72.0, 50.0)
+			var page: int = inspect_notes_page + step
+			var can := page >= 0 and page < pages
+			var over := can and register_btn("notes_page", btn, page)
+			draw_clasp_button(btn, "←" if step < 0 else "→", false, can, over, 20)
+		y = 120.0
+	var available := 652.0 - y
+	var px := 16
 	var tw := page_r.end.x - 44.0 - x - 40.0
 	var tall := []
 	var total := 0.0
@@ -3097,42 +3145,30 @@ func _draw_inspect_overlay() -> void:
 		for n in notes:
 			tall.append((big(17) + 8.0 if touch else 22.0) + (px + 3.0) * big(px) / px * _line_count(n[2], tw, px))
 			total += tall.back()
-		if not touch or grow <= 0.0 or total + notes.size() * 6.0 <= 548.0:
+		if not touch or grow <= 0.0 or total + notes.size() * 6.0 <= available:
 			break
 		grow = maxf(0.0, grow - 0.2)
-	var gap := clampf((548.0 - total) / notes.size(), 1.0, 14.0)
-	var y := 104.0
+	var gap := clampf((available - total) / maxi(1, notes.size()), 1.0, 16.0)
 	for i in notes.size():
 		var r := Rect2(x - 8.0, y, page_r.end.x - 28.0 - x, tall[i] + gap * 0.6)
 		var hov := register_btn("open_term", r, notes[i][3])
 		if hov:
 			stain(cut(r, 8.0), Color(GOLD, 0.12))
 		draw_symbol(notes[i][0], Vector2(x + 14.0, y + 19.0), 11.0)
-		pen(font_title, Vector2(x + 38.0, y + (big(17) * 0.85 if touch else 17.0)), notes[i][1], HORIZONTAL_ALIGNMENT_LEFT, -1, 17, GOLD_BRIGHT if hov else EFFECT_COLS.get(notes[i][0], GOLD))
+		pen(font_title, Vector2(x + 38.0, y + (big(17) * 0.85 if touch else 17.0)), notes[i][1], HORIZONTAL_ALIGNMENT_LEFT, tw, 17, GOLD_BRIGHT if hov else EFFECT_COLS.get(notes[i][0], GOLD))
 		sheet_end = draw_story_text(font_body, Vector2(x + 38.0, y + (big(17) + 4.0 + big(px) * 0.9 if touch else 19.0 + px)), tw, notes[i][2], px, px + 3.0, 1.0, TEXT_CREAM)
 		y += tall[i] + gap
 	grow = was
 
 func _line_count(text: String, width: float, px: int) -> int:
-	if touch:
-		return story_lines(font_body, width, text, px)
-	var lines := 1
-	var line := ""
-	for w in tell(text).split(" ", false):
-		var probe := w if line == "" else line + " " + w
-		if line != "" and wide(font_body, probe, px).x > width:
-			lines += 1
-			line = w
-		else:
-			line = probe
-	return lines
+	return story_lines(font_body, width, text, px)
 
 func _move_blocks(dmg: int, mv: Dictionary, mad: int) -> Array:
 	var out := []
 	if dmg > 0:
 		out.append(["sword", "%d урона" % dmg])
 	if mv.has("ward"):
-		out.append(["ward", "+%d Оберега" % int(mv.ward)])
+		out.append(["ward", "+%d щита" % int(mv.ward)])
 	if mad != 0:
 		out.append(["mirror", "%+d Морока" % mad])
 	if mv.has("light"):
@@ -3176,7 +3212,7 @@ func _draw_foe_sheet() -> void:
 		if foe[field]:
 			var id: String = "thread" if field == "threaded" else field
 			var said := tell(FOE_STATUS[id])
-			if id != "thread": # "Порча 4 ранит..."
+			if id != "thread": # "Яд 4 ранит..."
 				said = said.insert(said.find(" "), " %d" % int(foe[field]))
 			rows.append([id, said, id])
 	var left := 92.0
@@ -3248,26 +3284,34 @@ func _term_now(id: String) -> String:
 func _draw_term_sheet() -> void:
 	_page_back()
 	var term: Dictionary = LoreScript.TERMS[term_id]
-	var cols := 2 if touch else 1
-	var per := ceili(float(LoreScript.TERM_ORDER.size()) / cols)
-	var step := 576.0 / per
-	var list_w := 212.0 if touch else 232.0
-	var aside := 438.0 if touch else 254.0 # width of the whole list
-	for i in LoreScript.TERM_ORDER.size():
-		var id: String = LoreScript.TERM_ORDER[i]
+	var aside := 354.0 if touch else 318.0
+	var topics := []
+	for i in LoreScript.TERM_GROUPS.size():
+		var group: Dictionary = LoreScript.TERM_GROUPS[i]
+		var active: bool = term_id in group.ids
+		if active:
+			topics = group.ids
+		var cell := (aside - 16.0) * 0.5
+		var tab := Rect2(82.0 + (i % 2) * cell, 69.0 + (i / 2) * 54.0, cell - 6.0, 50.0)
+		var over := register_btn("open_term", tab, term_id if active else group.ids[0])
+		draw_clasp_button(tab, group.name, active, true, over, 18)
+	for i in topics.size():
+		var id: String = topics[i]
 		if id == "hero" and s.is_empty():
 			continue
-		var r := Rect2(82.0 + (i / per) * (list_w + 4.0), 72.0 + (i % per) * step, list_w, step)
+		var r := Rect2(82.0, 190.0 + i * 64.0, aside - 20.0, 60.0)
 		var hov := register_btn("open_term", r, id)
 		var here := id == term_id
 		if here or hov:
 			stain(cut(r, 7.0), Color(CRIMSON_BRIGHT, 0.28) if here else Color(GOLD, 0.14))
-		draw_symbol(LoreScript.TERMS[id].icon, Vector2(r.position.x + 16.0, r.get_center().y), 10.0 if touch else 8.0)
-		pen(font_title, Vector2(r.position.x + 36.0, r.get_center().y + sit(17)), tell(LoreScript.TERMS[id].name).get_slice(",", 0) if touch else LoreScript.TERMS[id].name, HORIZONTAL_ALIGNMENT_LEFT, 174.0 if touch else 208.0, 17, GOLD_BRIGHT if here or hov else TEXT_CREAM)
+		var item: Dictionary = LoreScript.TERMS[id]
+		draw_symbol(item.icon, Vector2(r.position.x + 26.0, r.get_center().y), 13.0)
+		pen(font_title, Vector2(r.position.x + 52.0, r.get_center().y + sit(19)), item.name, HORIZONTAL_ALIGNMENT_LEFT, r.size.x - 60.0, 19, GOLD_BRIGHT if here or hov else TEXT_CREAM)
 	draw_line(Vector2(82.0 + aside, 72.0), Vector2(82.0 + aside, 648.0), Color(GOLD_DIM, 0.5), 1.0)
 
 	var x := 82.0 + aside + (36.0 if touch else 48.0)
 	var w := page_r.end.x - (40.0 if touch else 60.0) - x
+
 	var title := String(term.name)
 	var lead := String(term.short)
 	var more: Array = term.more
@@ -3275,12 +3319,22 @@ func _draw_term_sheet() -> void:
 		var cls := EngineScript.kit_class(s.classId, int(s.get("kit", 0)))
 		title = cls.name
 		lead = cls.desc
-		more = [["oklad", "Закон пути, действует всегда. " + String(cls.passive)], [DataScript.SUITS[cls.suit].icon, say("Прибор «%s», клавиша R. %s") % [cls.relic_name, cls.relic_desc]]]
+		more = [["oklad", String(cls.passive)], [DataScript.SUITS[cls.suit].icon, say("Приём «%s», клавиша R. %s") % [cls.relic_name, cls.relic_desc]]]
 	elif term_id == "omen" and s.get("omen", "") != "":
 		lead = "В этом походе: %s. Действует до самого конца." % DataScript.OMENS[s.omen].desc
 	_draw_medallion(Vector2(x + 38.0, 118.0), 38.0, String(term.icon), "", true)
-	pen(font_title, Vector2(x + 96.0, 114.0), title, HORIZONTAL_ALIGNMENT_LEFT, -1, 32, GOLD_BRIGHT)
-	pen(font_body, Vector2(x + 96.0, 142.0), _term_now(term_id), HORIZONTAL_ALIGNMENT_LEFT, -1, 16, GOLD)
+	pen(font_title, Vector2(x + 96.0, 114.0), title, HORIZONTAL_ALIGNMENT_LEFT, w - 96.0, 32, GOLD_BRIGHT)
+	pen(font_body, Vector2(x + 96.0, 142.0), _term_now(term_id), HORIZONTAL_ALIGNMENT_LEFT, w - 96.0, 16, GOLD)
+	var was := grow
+	# Reserve the bottom of the sheet for the Back button, including multi-line examples.
+	while touch and grow > 0.0:
+		var bottom := 262.0 + (_line_count(lead, w, 19) - 1) * 26.0 * big(19) / 19.0
+		for row in more:
+			var lines := _line_count(row[1], w - 62.0, 17)
+			bottom += (10.0 if lines < 2 else (lines - 1) * 22.0 * big(17) / 17.0) + 46.0
+		if bottom - 46.0 <= 600.0:
+			break
+		grow = maxf(0.0, grow - 0.2)
 	var y := draw_story_text(font_body, Vector2(x, 196.0), w, lead, 19, 26.0, 1.0, TEXT_CREAM) + 22.0
 	draw_trim_divider(Vector2(x + w * 0.5, y), w * 0.8, GOLD_DIM)
 	y += 44.0
@@ -3288,6 +3342,7 @@ func _draw_term_sheet() -> void:
 		_draw_medallion(Vector2(x + 24.0, y + 4.0), 21.0, String(row[0]))
 		sheet_end = draw_story_text(font_body, Vector2(x + 62.0, y + (0.0 if _line_count(row[1], w - 62.0, 17) > 1 else 10.0)), w - 62.0, row[1], 17, 22.0, 1.0, TEXT_CREAM)
 		y = maxf(sheet_end, y + 10.0) + 46.0
+	grow = was
 	_page_close(x + w * 0.5)
 
 func _draw_deck_overlay() -> void:
@@ -3331,9 +3386,9 @@ func _draw_pick_overlay() -> void:
 	plaque(sheet)
 	var forge := pick_mode == "forge"
 	var need := _pick_need()
-	var title := "Закалка · выберите карты: %d из %d (+3 к силе каждой)" % [pick_sel.size(), need]
+	var title := "Усилить карты на 3 · выбрано %d из %d" % [pick_sel.size(), need]
 	if not forge:
-		title = "Отчитка · выберите карту, которую сжечь (Фобия даст +6 ОЗ)"
+		title = "Какую карту удалить из колоды? За Фобию +6 ОЗ"
 	pen(font_title, Vector2(76.0, 86.0), title, HORIZONTAL_ALIGNMENT_LEFT, -1, 24, GOLD_BRIGHT)
 	var rc := Rect2(sheet.end.x - 185.0, 54.0, 154.0, 42.0)
 	draw_clasp_button(rc, "Отмена", false, true, register_btn("close_overlay", rc), 16)
@@ -3355,7 +3410,7 @@ func _draw_pick_overlay() -> void:
 
 	var ready := pick_sel.size() == need
 	var r_ok := Rect2(sheet.end.x - 330.0, 584.0, 290.0, 52.0)
-	var ok_txt := "Закалить" if forge else "Сжечь · %d сер." % int(s.shop.purgePrice)
+	var ok_txt := "Усилить" if forge else "Удалить · %d сер." % int(s.shop.purgePrice)
 	draw_clasp_button(r_ok, ok_txt, ready, ready, register_btn("pick_confirm", r_ok), 19, "burn")
 
 func _open_codex() -> void:
@@ -3367,7 +3422,7 @@ func _open_codex() -> void:
 		if not DataScript.CARDS[k].get("isToken", false) and (not DataScript.CARDS[k].get("found", false) or k in known):
 			all.append(eng.make_card(k))
 	deck_overlay_cards = all
-	deck_overlay_title = "Иконостас · Походов: %d, побед: %d" % [int(meta.get("runs", 0)), int(meta.get("wins", 0))]
+	deck_overlay_title = "Коллекция · Походов: %d, побед: %d" % [int(meta.get("runs", 0)), int(meta.get("wins", 0))]
 	grid_rows["deck"] = 0
 	overlay = "codex"
 
@@ -3405,7 +3460,9 @@ func _draw_rulebook_overlay() -> void:
 	var sheet := Rect2(64.0, 44.0, size.x - 128.0, size.y - 88.0)
 	plaque(sheet)
 
-	pen(font_title, Vector2(106.0, 96.0), say("Свод Скитского Устава · Обучение механикам [F1]"), HORIZONTAL_ALIGNMENT_LEFT, -1, 28, GOLD_BRIGHT)
+	pen(font_title, Vector2(106.0, 96.0), say("Как играть [F1]"), HORIZONTAL_ALIGNMENT_LEFT, -1, 28, GOLD_BRIGHT)
+	var topics := Rect2(sheet.end.x - 432.0, 56.0, 226.0, 50.0)
+	draw_clasp_button(topics, "Все значки", false, true, register_btn("open_term", topics, "turn"), 17, "eye")
 	var rc := Rect2(sheet.end.x - 188.0, 60.0, 152.0, 42.0)
 	draw_clasp_button(rc, "Закрыть", false, true, register_btn("close_overlay", rc), 16)
 
@@ -3435,17 +3492,17 @@ func _draw_rulebook_overlay() -> void:
 	for i in rules.size():
 		var at := Vector2(gx + (i % 2) * cw, leaf.position.y + top + (i / 2) * step)
 		_draw_medallion(at + Vector2(24.0, 26.0), 21.0, String(rules[i][0]))
-		pen(font_title, at + Vector2(56.0, 15.0 if touch else 17.0), String(rules[i][1]), HORIZONTAL_ALIGNMENT_LEFT, -1, 19, GOLD)
-		draw_story_text(font_body, at + Vector2(56.0, 40.0 if touch else 37.0), cw - (62.0 if touch else 70.0), String(rules[i][2]), 16, 16.5 if touch else 18.0, 1.0, TEXT_CREAM, step - 49.0 if touch else 40.0)
+		pen(font_title, at + Vector2(56.0, 15.0 if touch else 17.0), String(rules[i][1]), HORIZONTAL_ALIGNMENT_LEFT, cw - 66.0, 19, GOLD)
+		draw_story_text(font_body, at + Vector2(56.0, 40.0 if touch else 37.0), cw - (62.0 if touch else 70.0), String(rules[i][2]), 16, 18.0, 1.0, TEXT_CREAM, step - 56.0)
 
 	# Bottom Tutorial Action Bar
 	if menu_mode != "":
 		var r_start_tut := Rect2(sheet.get_center().x - 210.0, sheet.end.y - 68.0, 420.0, 48.0)
-		draw_clasp_button(r_start_tut, "Начать учебный поход с подсказками →", true, true, register_btn("start_tutorial_run", r_start_tut), 18, "candle")
+		draw_clasp_button(r_start_tut, "Начать с подсказками →", true, true, register_btn("start_tutorial_run", r_start_tut), 18, "candle")
 	elif not s.is_empty():
 		var tut_active := bool(s.get("tutorial", false))
 		var r_reenable := Rect2(sheet.get_center().x - 195.0, sheet.end.y - (64.0 if touch else 66.0), 390.0, 50.0 if touch else 44.0)
-		draw_clasp_button(r_reenable, "Подсказки в бою: Вкл" if tut_active else "Включить подсказки в походе", tut_active, true, register_btn("toggle_run_tutorial", r_reenable), 16, "candle")
+		draw_clasp_button(r_reenable, "Выключить подсказки" if tut_active else "Включить подсказки", tut_active, true, register_btn("toggle_run_tutorial", r_reenable), 16, "candle")
 
 # A picture for each rulebook page, built from the real cards and rules
 func _draw_rule_figure(page: int, r: Rect2) -> void:
@@ -3455,18 +3512,14 @@ func _draw_rule_figure(page: int, r: Rect2) -> void:
 	var air := 5.0 if touch else 0.0 # between the lines of a caption
 	match page:
 		0:
-			var cs := Vector2(168.0, 248.0)
-			var c := Vector2(cx, r.position.y + 150.0)
-			draw_physical_card(sample_engine.make_card("sin_gulp"), c, cs, 0.0, Vector2.ONE, plain)
-			var o := c - cs * 0.5
-			var pins := [[Vector2(-14, 34), "1"], [Vector2(-12, 124), "2"], [Vector2(-12, 194), "3"]]
-			for pin in pins:
-				draw_circle(o + pin[0], 11.0, CRIMSON)
-				draw_arc(o + pin[0], 11.0, 0, TAU, 24, GOLD_BRIGHT, 1.4, true)
-				draw_centered_text(font_title, o + pin[0] + Vector2(0, 6), pin[1], 16, GOLD_BRIGHT)
-			caption.call(r.position.y + 304.0, "1 — цена в Воле")
-			caption.call(r.position.y + 326.0 + air, "2 — чем вы платите сами", Color("ffb3a6"))
-			caption.call(r.position.y + 348.0 + air * 2.0, "3 — что делает карта")
+			var card := sample_engine.make_card("board_strike")
+			var c := Vector2(cx, r.position.y + 140.0)
+			draw_physical_card(card, c, Vector2(168.0, 248.0), 0.0, Vector2.ONE, plain)
+			var cost := eng.card_cost(s, card)
+			var damage := eng.card_damage(s, card, card.face.fx)
+			caption.call(r.position.y + 300.0, "Цена в ромбе · %d" % cost, GOLD_BRIGHT)
+			caption.call(r.position.y + 330.0 + air, "Меч · %d урона" % damage, Color("f39a8e"))
+			caption.call(r.position.y + 360.0 + air * 2.0, "Через 5 щита пройдёт %d" % maxi(0, damage - 5), FROST)
 		1:
 			caption.call(r.position.y + 12.0, "Кого видно при разном Свете", GOLD)
 			for row in 5:
@@ -3916,15 +3969,25 @@ func _notification(what: int) -> void:
 	elif what == NOTIFICATION_RESIZED and touch and is_inside_tree():
 		_fit_cutout.call_deferred()
 
-# Keeps the picture clear of a camera cutout on either side
+# Keep the whole play area clear of camera cutouts and the navigation bar.
 func _fit_cutout() -> void:
 	var win := Vector2(DisplayServer.window_get_size())
-	var safe := DisplayServer.get_display_safe_area()
-	if win.x <= 0.0 or safe.size.x <= 0:
+	var safe := Rect2(DisplayServer.get_display_safe_area()).intersection(Rect2(Vector2.ZERO, win))
+	if not safe.has_area():
 		return
-	var k := get_viewport_rect().size.x / win.x
-	offset_left = maxf(0.0, safe.position.x * k)
-	offset_right = -maxf(0.0, (win.x - safe.end.x) * k)
+	var k := get_viewport_rect().size / win
+	_fit_play_area(Rect2(safe.position * k, safe.size * k))
+
+func _fit_play_area(area: Rect2) -> void:
+	# The layout needs 1280 × 720 even after insets. Control also maps touches to this local space.
+	var fit := minf(1.0, minf(area.size.x / 1280.0, area.size.y / 720.0))
+	var frame := get_viewport_rect().size
+	var end := area.position + area.size / fit
+	offset_left = area.position.x - anchor_left * frame.x
+	offset_top = area.position.y - anchor_top * frame.y
+	offset_right = end.x - anchor_right * frame.x
+	offset_bottom = end.y - anchor_bottom * frame.y
+	scale = Vector2.ONE * fit
 
 func _on_left_press() -> void:
 	for i in range(hitboxes.size() - 1, -1, -1):
@@ -4051,7 +4114,7 @@ func _show_beat(beat: Dictionary) -> void:
 	if gloom != 0:
 		motion.spawn_float(Vector2(size.x - 101.0, 150.0), "%+d Морока" % gloom, Color("ffa2af") if gloom > 0 else FROST)
 	if beat.has("fell"):
-		replay.note = "%s гибнет от Порчи и Опалы." % beat.fell
+		replay.note = "%s погибает до своего хода." % beat.fell
 	if not beat.has("it"):
 		return
 	replay.done[int(beat.slot)] = beat.it
@@ -4059,14 +4122,14 @@ func _show_beat(beat: Dictionary) -> void:
 	if int(beat.it.dmg) > 0:
 		parts.append("удар %d" % int(beat.it.dmg))
 	if int(beat.blocked) > 0:
-		parts.append("Оберег принял %d" % int(beat.blocked))
+		parts.append("Щит принял %d" % int(beat.blocked))
 		if lost <= 0:
-			motion.spawn_float(me, "Оберег −%d" % int(beat.blocked), FROST, 118.0)
+			motion.spawn_float(me, "Щит −%d" % int(beat.blocked), FROST, 118.0)
 			snd.play("ward")
 	if int(beat.hurt) > 0:
 		parts.append("−%d ОЗ" % int(beat.hurt))
 	if int(beat.it.ward) > 0:
-		parts.append("+%d Оберега себе" % int(beat.it.ward))
+		parts.append("+%d щита себе" % int(beat.it.ward))
 	if gloom != 0:
 		parts.append("%+d Морока" % gloom)
 	if beat.it.phobia:
@@ -4390,10 +4453,13 @@ func _trigger_action(id: String, payload) -> void:
 			inspect_return = overlay if overlay != "inspect" else ""
 			overlay = "inspect"
 			snd.play("candle_up")
+		"notes_page":
+			inspect_notes_page = int(payload)
+			snd.play("page")
 		"close_overlay":
 			_close_overlay()
 		"toast_oklad":
-			show_toast(String(payload.name) + ": " + String(payload.desc))
+			show_toast(String(payload.name) + ": " + _description(payload))
 			snd.play("button")
 		"face_boss":
 			if story_reveal < 0.96:
@@ -4467,12 +4533,12 @@ func _trigger_action(id: String, payload) -> void:
 				snd.play("bell")
 				shake_t = 0.7
 				add_flame_gust(1.2)
-				show_toast("Зов из проруби — награда за бой удвоена!")
+				show_toast("Ставка принята. Враги сильнее, за победу двойное серебро и печать.")
 				_advance_tutorial("battle_relic")
 				save_state()
 		"end_turn":
 			if _turn_wasted():
-				show_toast("Осталась Воля: %d. Коснитесь печати ещё раз, чтобы закончить ход." % int(s.battle.will))
+				show_toast("У вас ещё %d энергии. Нажмите «Конец хода» ещё раз, чтобы завершить ход." % int(s.battle.will))
 				_buzz(0)
 			else:
 				_buzz()
@@ -4643,7 +4709,7 @@ func _confirm_pick() -> void:
 	if pick_mode == "forge":
 		eng.forge_cards(s, pick_sel)
 		eng.leave_to_fate(s)
-		show_toast("Карты закалены: +3 к силе!")
+		show_toast("Сила выбранных карт выросла на 3.")
 	else:
 		if not eng.buy_purge(s, pick_sel[0]):
 			show_toast("В колоде должно остаться хотя бы 5 карт")
@@ -4689,7 +4755,7 @@ func _enter_chosen_land(idx: int) -> void:
 			s.tutStep = lessons[n] if n < lessons.size() else ""
 			seen_b["lessons"] = n + 1
 			if n == lessons.size() and not seen_b.has("battle"):
-				queue_toast("Открыта Ставка: враги злее, зато награда вдвое больше.")
+				queue_toast("Теперь можно сделать ставку. Враги станут сильнее, а за победу вы получите вдвое больше серебра.")
 			s.tutSeen = seen_b
 	elif scr == "stitch" and bool(s.get("tutorial", false)):
 		var seen_st: Dictionary = s.get("tutSeen", {})

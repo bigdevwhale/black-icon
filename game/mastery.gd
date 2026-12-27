@@ -5,7 +5,7 @@ const GIFTS := [
 	{"at": 0, "title": "Без дара"},
 	{"at": 2, "title": "+15 серебра"},
 	{"at": 6, "title": "+4 макс. ОЗ"},
-	{"at": 12, "title": "+1 Воля в первом бою"}
+	{"at": 12, "title": "+1 энергии в 1-м бою"}
 ]
 
 static func rank(points: int) -> int:

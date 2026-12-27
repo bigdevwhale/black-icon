@@ -4,7 +4,7 @@
 
 # Black Icon
 
-### A northern folk-horror card roguelike: keep the candle alive, stitch broken icons together, mind the Reverse
+### A northern folk-horror card roguelike
 
 [Download APK](https://github.com/bigdevwhale/black-icon/releases/latest/download/BlackIcon.apk) · [Download for Windows](https://github.com/bigdevwhale/black-icon/releases/latest/download/BlackIcon-windows.zip) · [Русский](README.ru.md) · [Changelog](CHANGELOG.md)
 
@@ -23,15 +23,23 @@ Pomorye, 1669. The sun has not risen over the White Sea for forty days. You walk
 <img src="docs/screenshots/5-shop.jpg" width="270" alt="The shop">
 </p>
 
+## Your first turn
+
+1. Check the sword below each enemy to see how hard it will hit. You usually start with 3 energy. The diamond on a card shows its cost.
+2. Drag an attack onto an enemy. To defend on a phone, select a shield card and tap **Play**. A shield of 6 reduces an incoming hit of 8 to 2.
+3. Check your remaining health on the right, then choose **End turn**.
+
+Hold a card to read its effects. Tap its eye to compare both sides. Tap a status icon for its explanation, or open **Help** and choose **Icon guide**.
+
 ## How it plays
 
-- **The candle.** It lights the foes from left to right. Lit foes show what they will do; those in the dark hide it and hit harder. Snuff the wick for one more point of Will, or light it with blood.
-- **Face and Reverse.** Delirium turns your whole hand over: other names, stronger cards, stronger blows from the enemy.
-- **Chimeras.** Cut two cards along the diagonal and stitch them into one that keeps both faces, both reverses and a secret seam.
-- **An honest forecast.** Hover over a card, or hold a finger on it, to see the damage and your health after the foes answer. When a blow is hidden, the forecast says so.
+- **The candle** lights enemies from left to right. Enemies in the dark hide their moves and usually hit harder. Dim the candle to borrow energy from your next turn or spend health to brighten it.
+- **Face and Underside** are the two sides of a card. At 50 Murk your hand flips to the Underside. Drop below 50 to flip back.
+- **Stitched cards** combine the effects of two cards and take up one slot. Preview the cost and suit bonus before stitching.
+- **The forecast** shows your health after the enemies act. Poison bypasses shield, while shield blocks fire. Hidden attacks make the outcome uncertain.
 - **Four acts of different shape.** A forest with forks, two river banks, three halls of an ice cathedral, and a short road behind the icon. The whole act is on the map from the start.
-- **Six pilgrims**, each with two starting decks, a tool and a law of their own.
-- **Six bosses** for three acts and one more behind the icon, 21 black oklads, omens, vows 0–5 and discoveries that stay between runs.
+- **Six pilgrims** each have two starting decks, a passive bonus and a special skill.
+- **Six bosses** guard the first three acts. Another waits behind the icon. There are 21 talismans, omens, difficulty levels 0–5 and discoveries that stay between runs.
 
 ## Install
 

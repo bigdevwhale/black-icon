@@ -24,10 +24,10 @@ const TASKS := {
 	"battles": "Выиграть боёв",
 	"elites": "Победить элитных стражей",
 	"bosses": "Победить боссов",
-	"stitched": "Сшить Химер",
+	"stitched": "Сшить пар карт",
 	"wins": "Пройти поход"
 }
-const KINDS := {"card": "Карта", "event": "Встреча", "oklad": "Оклад"}
+const KINDS := {"card": "Карта", "event": "Встреча", "oklad": "Талисман"}
 # Run counters that are added to the profile as the run goes on
 const RUN_STATS := {"elites": "elites", "bosses": "bosses", "stitched": "sewn"}
 

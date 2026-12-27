@@ -4,20 +4,19 @@ extends Control
 var touch := OS.has_feature("mobile")
 var said := {}
 const TOUCH_WORDS := [
-	["Наведите карту на врага:", "Потяните карту на врага:"],
+	["Наведите карту на врага", "Потяните карту на врага"],
 	["Клавиша F покажет другую сторону всей руки, правая кнопка — обе стороны одной карты.", "«Подсмотреть» покажет другую сторону всей руки, глаз на карте — обе стороны одной карты."],
 	["F покажет другую сторону руки. Правая кнопка — обе", "«Подсмотреть» покажет другую сторону руки. Глаз на карте — обе"],
 	["Клавиша F покажет", "«Подсмотреть» покажет"],
 	["Правая кнопка или «Светить»", "Глаз на карте или «Светить»"],
 	["Правая кнопка или глаз на карте", "Удерживайте карту"],
-	["проверяйте руку правой кнопкой", "проверяйте руку глазом на картах"],
-	["проверяйте правой кнопкой", "проверяйте глазом на карте"],
+	["проверяйте руку правой кнопкой", "проверяйте карты через значок глаза"],
+	["проверяйте правой кнопкой", "проверяйте через значок глаза"],
 	["Щелчок или Пробел", "Коснитесь"],
 	[" или Пробел", ""],
 	["Наведите на знак", "Нажмите на знак"],
-	["наведите на любую землю", "коснитесь любой земли"],
 	["Наведите на врага", "Тяните к врагу"],
-	["Наведите на карту", "Придержите карту"],
+	["Наведите на карту", "Удерживайте карту"],
 	[" Или клавиши 1–8, а цель меняет Tab.", ""],
 	["клавишей F или Esc", "кнопкой «Вернуться»"],
 	["F или Esc — вернуться", "«Вернуться» — справа"],
@@ -39,7 +38,7 @@ func wide(font: Font, text: String, px: int) -> Vector2:
 func pen(font: Font, pos: Vector2, text: String, align: HorizontalAlignment, width: float, px: int, col: Color) -> void:
 	text = tell(text)
 	var full := big(px)
-	while width > 0.0 and full > px and font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, full).x > width:
+	while width > 0.0 and full > 12 and font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, full).x > width:
 		full -= 1
 	draw_string(font, pos, text, align, width, full, col)
 
@@ -52,17 +51,15 @@ var lang := "ru":
 			tongue = load("res://game/tongue.gd").new()
 var tongue = null
 const TOUCH_WORDS_EN := [
-	["Hover the card over an enemy:", "Drag the card onto an enemy:"],
+	["Hover the card over an enemy", "Drag the card onto an enemy"],
 	["Press F to see the other side of the whole hand, right-click for both sides of one card", "“Peek” shows the other side of the whole hand, the eye on a card shows both sides of one card"],
 	["Right-click or “Shine”", "The eye on a card or “Shine”"],
 	["Right-click or the eye on a card", "Hold a card"],
-	["check your hand with a right-click", "check your hand with the eye on the cards"],
-	["check it with a right-click", "check it with the eye on the card"],
+	["check your hand with a right-click", "tap the eye on each card to check it"],
+	["check it with a right-click", "tap its eye icon to check it"],
 	["Right-click shows both sides of a card", "The eye on a card shows both its sides"],
-	["Right-click the card", "Press the eye on the card"],
 	["Press F to see the other side", "“Peek” shows the other side"],
 	["Hover over a token", "Tap a token"],
-	["hover over any land", "tap any land"],
 	["Hover over an enemy", "Drag to an enemy"],
 	["Hover over a card", "Hold a card"],
 	[" Or use keys 1–8, and Tab to change the target.", ""],
@@ -330,9 +327,9 @@ func draw_board(r: Rect2, chosen := false, hovered := false, enabled := true) ->
 
 func _fit_clasp(r: Rect2, text: String, fsize: int, icon_span: float, md: float) -> int:
 	var room := r.size.x - md * 2.0 - (4.0 if r.size.x < 90.0 else (16.0 if icon_span > 0.0 else 12.0)) - icon_span
-	while touch and grow > 0.0 and wide(font_title, text, fsize).x > room:
-		grow = maxf(0.0, grow - 0.2)
-	while fsize > 12 and r.size.x >= 90.0 and wide(font_title, text, fsize).x > room:
+	fsize = mini(big(fsize), maxi(12, floori(r.size.y * 0.6)))
+	grow = 0.0
+	while fsize > 12 and wide(font_title, text, fsize).x > room:
 		fsize -= 1
 	return fsize
 
@@ -377,11 +374,13 @@ func draw_intent_scroll(r: Rect2, text: String, icon_name := "", icon_val := "",
 
 	var tcol := FROST if shrouded else Color("ffe8dc")
 	var was := grow
-	while touch and grow > 0.0 and wide(font_body, text, fsize).x + (wide(font_title, icon_val, fsize + 3).x + 34.0 if icon_name != "" else 0.0) > r.size.x - 20.0:
-		grow = maxf(0.0, grow - 0.2)
+	fsize = mini(big(fsize), floori(r.size.y * 0.66))
+	grow = 0.0
+	while fsize > 12 and wide(font_body, text, fsize).x + (wide(font_title, icon_val, fsize + 3).x + 34.0 if icon_name != "" else 0.0) > r.size.x - 20.0:
+		fsize -= 1
 	if icon_name != "" and not shrouded:
 		var tw := wide(font_body, text, fsize).x
-		var vw := wide(font_title, icon_val, fsize + 2).x if icon_val != "" else 0.0
+		var vw := wide(font_title, icon_val, fsize + 3).x if icon_val != "" else 0.0
 		var isz := 20.0
 		var total := isz + (vw + 6.0 if vw > 0 else 0.0) + 8.0 + tw
 		var sx := r.get_center().x - total * 0.5
@@ -407,9 +406,9 @@ func draw_wax_seal(center: Vector2, radius: float, line1: String, line2: String,
 	var mod := Color(1.14, 1.08, 1.04, 1.0) if (hovered and enabled) else (Color.WHITE if enabled else Color(0.5, 0.45, 0.45, 0.85))
 	draw_texture_rect(tex_wax_seal, dst, false, mod)
 	var tcol := GOLD_BRIGHT if hovered else Color("f7e2c1")
-	draw_centered_text(font_title, center + Vector2(0, -3 if line2 != "" else 6), line1, 18, tcol)
+	draw_fit_text(font_title, center + Vector2(0, (-5 if touch else -3) if line2 != "" else 6), line1, 18, radius * 1.53, tcol)
 	if line2 != "":
-		draw_centered_text(font_body, center + Vector2(0, 15), line2, 14, Color("efd0aa"))
+		draw_fit_text(font_body, center + Vector2(0, 19 if touch else 15), line2, 14, radius * 1.4, Color("efd0aa"))
 
 func arch_poly(r: Rect2, roundness := 0.36) -> PackedVector2Array:
 	var a := r.position
@@ -537,15 +536,20 @@ func draw_fit_text(font: Font, pos: Vector2, text: String, size: int, room: floa
 func draw_story_text(font: Font, pos: Vector2, width: float, text: String, size: int, line_h: float, progress: float, col: Color, tall := 0.0) -> float:
 	text = say(text)
 	var was := grow
-	while touch and tall > 0.0 and grow > 0.0 and (story_lines(font, width, text, size) - 1) * line_h * big(size) / size > tall:
-		grow = maxf(0.0, grow - 0.2)
+	var paras := text.split("\n", false)
+	var leading := line_h / size
+	size = big(size)
+	grow = 0.0
+	if tall > 0.0:
+		var breaks := 0.45 * maxi(0, paras.size() - 1)
+		while size > 12 and (story_lines(font, width, text, size) - 1 + breaks) * leading * size > tall:
+			size -= 1
 	var space := wide(font, " ", size).x
 	var soft := 7.0 # words that are fading in at the same time
 	var head := clampf(progress, 0.0, 1.0) * (text.split(" ").size() + soft)
-	line_h *= big(size) / float(size)
+	line_h = leading * size
 	var y := pos.y
 	var n := 0
-	var paras := text.split("\n", false)
 	for pi in paras.size():
 		if pi > 0:
 			y += line_h * 1.45
@@ -567,7 +571,7 @@ func draw_story_text(font: Font, pos: Vector2, width: float, text: String, size:
 
 # How many lines draw_story_text takes: it sets word by word, which runs a little wider than a whole line
 func story_lines(font: Font, width: float, text: String, size: int) -> int:
-	text = tell(text)
+	text = say(text)
 	var space := wide(font, " ", size).x
 	var lines := 0
 	for para in text.split("\n", false):
@@ -583,7 +587,7 @@ func story_lines(font: Font, width: float, text: String, size: int) -> int:
 
 func wrapped_lines(font: Font, width: float, text: String, size: int) -> Array[String]:
 	var lines: Array[String] = []
-	text = tell(text)
+	text = say(text)
 	for para in text.split("\n"):
 		var words := para.split(" ")
 		var cur := ""
@@ -602,14 +606,17 @@ func wrapped_lines(font: Font, width: float, text: String, size: int) -> Array[S
 func draw_wrapped_centered(font: Font, rect: Rect2, text: String, size: int, col: Color, line_h := 18.0) -> void:
 	text = say(text)
 	var was := grow
+	var leading := line_h / size
+	size = big(size)
+	grow = 0.0
 	var lines := wrapped_lines(font, rect.size.x, text, size)
-	while touch and grow > 0.0 and lines.size() * line_h * big(size) / size > rect.size.y + 4.0:
-		grow = maxf(0.0, grow - 0.2)
+	while size > 12 and ((lines.size() - 1) * leading + 1.0) * size > rect.size.y:
+		size -= 1
 		lines = wrapped_lines(font, rect.size.x, text, size)
-	line_h *= big(size) / float(size)
+	line_h = leading * size
 	var start_y := rect.position.y + (rect.size.y - (lines.size() - 1) * line_h) * 0.5 + big(size) * 0.34
 	for i in lines.size():
-		draw_centered_text(font, Vector2(rect.get_center().x, start_y + i * line_h), lines[i], size, col)
+		draw_fit_text(font, Vector2(rect.get_center().x, start_y + i * line_h), lines[i], size, rect.size.x, col)
 	grow = was
 
 # ==================== RULES IN WORDS: an icon before each effect, its number in the colour of the card chip ====================
@@ -618,8 +625,8 @@ const EFFECT_COLS := {
 	"burn": Color("f5b267"), "daze": Color("d5b3f2"), "thread": Color("f58b84"), "will": Color("ffe29a"),
 	"deck": Color("e8ca88"), "candle": Color("ffd27a"), "mirror": Color("c6b4ea"), "silver": Color("dfe3e6")
 }
-var amount_rx := RegEx.create_from_string("[+\\-−]?\\d+ (макс\\. )?(Морока|серебра|ОЗ|Света|Воли|Воля|Оберега|Порчи|Опалы)")
-var amount_rx_en := RegEx.create_from_string("[+\\-−]?\\d+ (max )?(Murk|silver|HP|Light|Will|Ward|Blight|Burn)\\b")
+var amount_rx := RegEx.create_from_string("[+\\-−]?\\d+ (макс\\. )?(Морока|серебра|ОЗ|Света|энергии|энергия|щита|яда|огня)")
+var amount_rx_en := RegEx.create_from_string("[+\\-−]?\\d+ (max )?(Murk|silver|HP|Light|energy|shield|poison|fire)\\b")
 
 # Blocks are laid out whole: {icon, text, sep}. "sep" is what stands before the block on the same line.
 func lead_block(text: String) -> Dictionary:
@@ -628,8 +635,8 @@ func lead_block(text: String) -> Dictionary:
 # A plain sentence: only its amounts get icons
 func sentence_blocks(text: String) -> Array:
 	text = say(text)
-	var icons := {"Морока": "mirror", "серебра": "silver", "ОЗ": "heart", "Света": "candle", "Воли": "will", "Воля": "will", "Оберега": "ward", "Порчи": "blight", "Опалы": "burn", "silver": "silver",
-		"Murk": "mirror", "HP": "heart", "Light": "candle", "Will": "will", "Ward": "ward", "Blight": "blight", "Burn": "burn"}
+	var icons := {"Морока": "mirror", "серебра": "silver", "ОЗ": "heart", "Света": "candle", "энергии": "will", "энергия": "will", "щита": "ward", "яда": "blight", "огня": "burn", "silver": "silver",
+		"Murk": "mirror", "HP": "heart", "Light": "candle", "energy": "will", "shield": "ward", "poison": "blight", "fire": "burn"}
 	var out := []
 	var at := 0
 	for hit in (amount_rx_en if lang == "en" else amount_rx).search_all(text):
@@ -650,9 +657,14 @@ func sentence_blocks(text: String) -> Array:
 # Centred in the rect, or from its top-left corner (first baseline at r.position.y). Returns the last baseline.
 func draw_blocks(r: Rect2, blocks: Array, size: int, line_h: float, col: Color, centered := true, plain := false) -> float:
 	var was := grow
-	while touch and centered and grow > 0.0 and _lay_blocks(r, blocks, size, line_h * big(size) / size, col, centered, plain, true) + big(size) > r.size.y + 4.0:
-		grow = maxf(0.0, grow - 0.2)
-	var last := _lay_blocks(r, blocks, size, line_h * big(size) / size, col, centered, plain, false)
+	var leading := line_h / size
+	size = big(size)
+	grow = 0.0
+	# A left-aligned list starts on its first baseline. A centered one owns the full rectangle.
+	if r.size.y > 0.0:
+		while size > 12 and _lay_blocks(r, blocks, size, leading * size, col, centered, plain, true) + (size if centered else 0) > r.size.y:
+			size -= 1
+	var last := _lay_blocks(r, blocks, size, leading * size, col, centered, plain, false)
 	grow = was
 	return last
 
@@ -663,7 +675,7 @@ func _lay_blocks(r: Rect2, blocks: Array, size: int, line_h: float, col: Color, 
 	var lines := [[]]
 	var ends := [0.0]
 	for b in blocks:
-		var words := tell(String(b.text))
+		var words := say(String(b.text))
 		var icon: String = "" if plain else String(b.icon)
 		var colour: Color = GOLD_BRIGHT if b.get("lead", false) else (EFFECT_COLS.get(icon, col) if icon != "" else col)
 		var has_num := false
@@ -677,7 +689,7 @@ func _lay_blocks(r: Rect2, blocks: Array, size: int, line_h: float, col: Color, 
 			x += width.call(w + " ")
 		var bw: float = x - float(width.call(" "))
 		var gap: float = width.call(String(b.sep)) if ends.back() > 0.0 else 0.0
-		if ends.back() > 0.0 and ends.back() + gap + bw > r.size.x:
+		if ends.back() > 0.0 and (b.get("newline", false) or ends.back() + gap + bw > r.size.x):
 			lines.append([])
 			ends.append(0.0)
 			gap = 0.0

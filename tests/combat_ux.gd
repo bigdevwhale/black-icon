@@ -634,6 +634,7 @@ func _test() -> void:
 			for row in eng.effect_rows({}, plain, side):
 				var icon := eng.inline_icon(row)
 				assert(icon == "" or icon in seen)
+				assert(ui.LoreScript.TERMS.has(row[3]), "Missing help for %s" % row[1])
 	# A held card explains every term of its side once, and it all fits the narrowest phone, 16:9
 	ui.touch = true
 	var held := func(card: Dictionary, side: bool) -> void:
@@ -661,8 +662,13 @@ func _test() -> void:
 	for cid in Data.CARDS:
 		for term in eng.card_terms(eng.make_card(cid)):
 			assert(Lore.TERMS.has(term))
-	for id in Lore.TERM_ORDER:
-		assert(Lore.TERMS.has(id))
+	var topics := {}
+	for group in Lore.TERM_GROUPS:
+		assert(not group.ids.is_empty() and group.ids.size() <= 7)
+		for id in group.ids:
+			assert(Lore.TERMS.has(id) and not topics.has(id))
+			topics[id] = true
+	assert(topics.size() == Lore.TERMS.size())
 	_test_kits()
 	await _test_first_sight()
 	await _test_replay_ui()
@@ -694,6 +700,8 @@ func _test() -> void:
 	assert(talk.overlay == "inspect")
 	talk._close_overlay()
 	assert(talk.overlay == "" and JSON.stringify(talk.s) == before) # reading costs nothing
+	await _test_card_help(talk)
+	assert(JSON.stringify(talk.s) == before)
 	# The reasons on a foe's page add up to the blow it announces.
 	for bid in ["lamp_moth", "ice_chorister", "mirror_bride", "birch_wolf"]:
 		var foe: Dictionary = talk.s.battle.zones[foes[0]]
@@ -743,6 +751,70 @@ func _test() -> void:
 	ui.queue_free()
 	await create_timer(0.35).timeout
 	quit()
+
+# The mobile sheet must keep every explanation and return to the same page.
+func _test_card_help(ui) -> void:
+	ui.set_process(false)
+	ui.touch = true
+	var safe := Rect2(48, 12, 1184, 688)
+	ui._fit_play_area(safe)
+	assert(ui.size.x >= 1279.99 and ui.size.y >= 719.99)
+	assert(ui.position.is_equal_approx(safe.position) and (ui.size * ui.scale).is_equal_approx(safe.size))
+	ui._fit_play_area(Rect2(0, 0, 1280, 720))
+	var a: Dictionary = ui.eng.stitch_cards(ui.eng.make_card("candle_prayer", "blood", 1), ui.eng.make_card("six_winged_icon"))
+	var b: Dictionary = ui.eng.stitch_cards(ui.eng.make_card("rot_bloom"), ui.eng.make_card("bone_needle_jab"))
+	var card: Dictionary = ui.eng.stitch_cards(a, b)
+	var notes: Array = ui._card_notes(card)
+	assert(notes.size() > ui.NOTES_PER_PAGE)
+	var needle: Dictionary = ui.eng.make_card("bone_needle_jab")
+	var brief: Array = ui.eng.effect_rows(ui.s, needle, false, true)
+	assert(brief.size() == 1 and brief[0][1] == "13 урона")
+	assert(ui.eng.effect_rows(ui.s, needle, false)[1][3] == "chimera")
+	for code in ["ru", "en"]:
+		ui.lang = code
+		var tip: Dictionary = ui._fit_tip(card, 470.0, 696.0)
+		assert(tip.height <= 696.0 and tip.sections.size() == 3)
+		for side in [false, true]:
+			assert(tip.sections[int(side)].rules.size() == ui.eng.effect_rows(ui.s, card, side).size())
+		assert(tip.sections[2].title == Data.SEALS[card.seal].name)
+		ui.overlay = "deck"
+		ui._trigger_action("inspect_card_obj", card)
+		assert(ui.inspect_notes_page == 0)
+		var seen := []
+		while true:
+			ui.queue_redraw()
+			await process_frame
+			await process_frame
+			assert(ui.sheet_end > 0.0 and ui.sheet_end <= 655.0)
+			var links: Array = ui.hitboxes.filter(func(h): return h.id == "open_term")
+			assert(links.size() <= ui.NOTES_PER_PAGE)
+			for link in links:
+				assert(ui.page_r.encloses(link.rect))
+				seen.append(link.payload)
+			var next: Array = ui.hitboxes.filter(func(h): return h.id == "notes_page" and h.payload > ui.inspect_notes_page)
+			if next.is_empty():
+				break
+			ui._trigger_action(next[0].id, next[0].payload)
+		assert(seen == notes.map(func(n): return n[3]))
+		var last: int = ui.inspect_notes_page
+		ui._open_term(seen.back())
+		for topic in ui.LoreScript.TERM_ORDER:
+			ui._open_term(topic)
+			ui.queue_redraw()
+			await process_frame
+			await process_frame
+			assert(ui.sheet_end > 0.0 and ui.sheet_end <= 604.0, "%s: %s" % [code, topic])
+			assert(ui.hitboxes.all(func(h): return ui.page_r.encloses(h.rect)))
+		ui._close_overlay()
+		assert(ui.overlay == "inspect" and ui.inspect_notes_page == last)
+		ui._close_overlay()
+		assert(ui.overlay == "deck")
+		ui._close_overlay()
+		ui._trigger_action("inspect_card_obj", needle)
+		assert(ui.inspect_notes_page == 0)
+		ui._close_overlay()
+	ui.lang = "ru"
+	ui.touch = false
 
 # What makes one pilgrimage differ from another: masters, omens, own cards, oklads that bend the rules, the way behind the icon
 func _test_replay_content(eng) -> void:
@@ -1102,7 +1174,7 @@ func _test_touch() -> void:
 	# Narrow clasp buttons keep clear of both 22px brass rivets on a phone in Russian and English
 	for code in ["ru", "en"]:
 		ui.lang = code
-		for btn in [[176.0, "Иконостас", 17, 28.0], [166.0, "← К обложке", 16, 0.0], [214.0, "Обучение: Выкл", 16, 28.0], [132.0, "В меню", 16, 0.0]]:
+		for btn in [[176.0, "Коллекция", 17, 28.0], [166.0, "← К обложке", 16, 0.0], [214.0, "Обучение: Выкл", 16, 28.0], [132.0, "В меню", 16, 0.0]]:
 			ui.grow = 1.0
 			var word: String = ui.say(btn[1])
 			var px: int = ui._fit_clasp(Rect2(0, 0, btn[0], 56.0), word, btn[2], btn[3], 22.0)
@@ -1322,7 +1394,7 @@ func _test_english() -> void:
 	var tongue = load("res://game/tongue.gd").new()
 	var cyr := RegEx.create_from_string("[А-Яа-яЁё]")
 	var quoted := RegEx.create_from_string("\"((?:[^\"\\\\]|\\\\.)*)\"")
-	var parsing := ["Порч", "Опал", "Фоби", "Вол", "Награда", "Чёрная Икона", "ru", "На Свету", "Во Тьме", "Химер", "печатью", "Золотит", "Сжигает"] # words the code searches for, never drawn
+	var parsing := ["Чёрная Икона"] # Russian window title
 	var lacking := []
 	for file in ["engine", "discoveries", "mastery", "main", "data", "lore", "story"]:
 		for line in FileAccess.get_file_as_string("res://game/%s.gd" % file).split("\n"):
@@ -1347,7 +1419,8 @@ func _test_english() -> void:
 			tongue.of(String(one.lore))
 		prev = card
 	assert(tongue.missed.is_empty(), "Left in Russian: %s" % [tongue.missed])
-	assert(tongue.of("%d Порчи всем  ·  Тянет %d" % [4, 1]) == "4 Blight to all  ·  Draws 1")
+	assert(tongue.of("%d яда всем  ·  +1 карта" % 4) == "4 poison to all  ·  +1 card")
+	assert(tongue.of("%d яда всем  ·  +%d карты" % [4, 2]) == "4 poison to all  ·  +2 cards")
 
 	var ui = load("res://game/main.tscn").instantiate()
 	ui.run_path = "res://build/test-lang-run.json"
