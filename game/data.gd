@@ -13,11 +13,11 @@ const SUITS := {
 }
 
 const SEALS := {
-	"gold": {"id": "gold", "name": "Сусальное золото", "short": "Золото", "desc": "Урон и щит ×1,5. При розыгрыше +1 Свет."},
+	"gold": {"id": "gold", "name": "Сусальное золото", "short": "Золото", "desc": "Урон и щит ×1,5."},
 	"wax": {"id": "wax", "name": "Восковая печать", "short": "Воск", "desc": "Остаётся в руке. При розыгрыше +3 щита."},
 	"blood": {"id": "blood", "name": "Кровавая роса", "short": "Кровь", "desc": "Цена −1. При розыгрыше −2 ОЗ. За убийство +2 к силе навсегда."},
 	"glass": {"id": "glass", "name": "Чёрное стекло", "short": "Стекло ×2", "desc": "Срабатывает дважды. Шанс расколоться на 1 осколок — 25%."},
-	"moss": {"id": "moss", "name": "Болотный мох", "short": "Мох", "desc": "+3 яда всем. Крайняя левая карта получает +3 к силе на бой."}
+	"moss": {"id": "moss", "name": "Болотный мох", "short": "Мох", "desc": "При розыгрыше +3 яда всем врагам."}
 }
 
 const KNOT_SYNERGIES := [
@@ -26,7 +26,7 @@ const KNOT_SYNERGIES := [
 	{"a": "mirror", "b": "wax", "id": "candle_reflection", "name": "Свеча за стеклом", "desc": "+1 карта и +4 щита", "fx": {"draw": 1, "ward": 4}},
 	{"a": "swamp", "b": "blood", "id": "blooming_wound", "name": "Цветущая рана", "desc": "+5 яда цели и лечит 2 ОЗ", "fx": {"blight": 5, "heal": 2}},
 	{"a": "bell", "b": "mirror", "id": "sunken_echo", "name": "Подводный набат", "desc": "Удар врага слабее на 40% и +1 карта", "fx": {"daze": 1, "draw": 1}},
-	{"a": "wax", "b": "bell", "id": "liturgy_chime", "name": "Чистый благовест", "desc": "+1 Свет, -10 Морока и +5 щита", "fx": {"light": 1, "madness": -10, "ward": 5}},
+	{"a": "wax", "b": "bell", "id": "liturgy_chime", "name": "Чистый благовест", "desc": "-15 Морока и +5 щита", "fx": {"madness": -15, "ward": 5}},
 	{"a": "swamp", "b": "bone", "id": "peat_corpse", "name": "Торфяной оберег", "desc": "+4 яда всем и +4 щита", "fx": {"allBlight": 4, "ward": 4}},
 	{"a": "mirror", "b": "blood", "id": "double_gaze", "name": "Двойной прищур", "desc": "Создаёт в руке Осколок зеркала (0 энергии)", "fx": {"addToken": "mirror_shard"}}
 ]
@@ -41,8 +41,8 @@ const DEFAULT_KNOT := {
 const CLASSES := [
 	{
 		"id": "iconographer", "name": "Иконописец", "sub": "Мастер почерневшего оклада",
-		"cell": Vector2i(0, 0), "suit": "wax", "hp": 70, "light": 4, "madness": 15,
-		"desc": "Усиливает карты золотом. Бейте врагов, пока на них падает свет.",
+		"cell": Vector2i(0, 0), "suit": "wax", "hp": 70, "madness": 15,
+		"desc": "Усиливает карты золотом и печатями. Чем больше печатей, тем сильнее колода.",
 		"passive": "Любая печать на карте добавляет 3 к её урону и щиту.",
 		"relic_name": "Кисть с киноварью", "tool": "Кисть", "deed": "+1 энергии, +6 щита",
 		"relic_desc": "Раз за бой даёт 1 энергию и 6 щита. Золотит лучшую доступную карту.",
@@ -51,7 +51,7 @@ const CLASSES := [
 	},
 	{
 		"id": "stitcher", "name": "Красная Швея", "sub": "Веретенница узелковой крови",
-		"cell": Vector2i(1, 0), "suit": "blood", "hp": 66, "light": 3, "madness": 20,
+		"cell": Vector2i(1, 0), "suit": "blood", "hp": 66, "madness": 20,
 		"desc": "Свяжите врагов нитью. Ударьте одного, и остальные получат половину урона.",
 		"passive": "В колоде уже есть сшитая карта. Первый шов без наценки. Играйте сшитые карты ради +2 щита.",
 		"relic_name": "Костяное веретено", "tool": "Веретено", "deed": "Связать всех",
@@ -61,17 +61,17 @@ const CLASSES := [
 	},
 	{
 		"id": "candlebearer", "name": "Свечник", "sub": "Старовер неугасимого воска",
-		"cell": Vector2i(2, 0), "suit": "wax", "hp": 70, "light": 5, "madness": 10,
-		"desc": "Держите свечу яркой, чтобы поджечь врагов. Огонь ранит их перед ответом.",
-		"passive": "В начале хода при 4–5 Света освещённые враги получают 2 огня.",
-		"relic_name": "Медное кадило", "tool": "Кадило", "deed": "+2 Света, +6 щита",
-		"relic_desc": "Раз за бой даёт 2 Света и 6 щита, а всем врагам 5 огня.",
+		"cell": Vector2i(2, 0), "suit": "wax", "hp": 70, "madness": 10,
+		"desc": "Держите Морок низким, чтобы поджигать врагов. Огонь ранит их перед ответом.",
+		"passive": "Если ход начался на Лике, все враги получают 2 огня.",
+		"relic_name": "Медное кадило", "tool": "Кадило", "deed": "огонь всем, +6 щита",
+		"relic_desc": "Раз за бой даёт всем врагам 5 огня, а вам 6 щита и −15 Морока.",
 		"deck": ["board_strike", "board_strike", "wax_drop", "linen_ward", "candle_stub", "wax_seal_guard", "censer_swing", "censer_swing", "immolation_psalm", "candle_prayer"],
 		"stitch": []
 	},
 	{
 		"id": "sineater", "name": "Грехоед", "sub": "Плакальщик у чёрной купели",
-		"cell": Vector2i(0, 1), "suit": "mirror", "hp": 64, "light": 2, "madness": 25,
+		"cell": Vector2i(0, 1), "suit": "mirror", "hp": 64, "madness": 25,
 		"desc": "Чем больше вредных карт в колоде, тем сильнее его удары. Эти карты зовутся Фобиями.",
 		"passive": "Каждая Фобия даёт +1 к урону. При 100 Морока вы лечите 4 ОЗ.",
 		"relic_name": "Чаша чёрной воды", "tool": "Чаша", "deed": "+4 ОЗ, +1 энергии",
@@ -81,17 +81,17 @@ const CLASSES := [
 	},
 	{
 		"id": "whisperer", "name": "Шептунья", "sub": "Травница гиблых мхов",
-		"cell": Vector2i(1, 1), "suit": "swamp", "hp": 66, "light": 2, "madness": 25,
-		"desc": "Травите врагов в темноте. Яд действует даже сквозь щит.",
-		"passive": "Темнота не усиливает удары врагов. Ваш яд в темноте сильнее на 1.",
+		"cell": Vector2i(1, 1), "suit": "swamp", "hp": 66, "madness": 25,
+		"desc": "Травите врагов. Яд действует даже сквозь щит.",
+		"passive": "Каждый раз, когда вы травите врага, он получает ещё 1 яд.",
 		"relic_name": "Пучок багульника", "tool": "Багульник", "deed": "5 яда всем, +1 энергии",
-		"relic_desc": "Раз за бой даёт всем врагам 5 яда. Вы получаете 1 энергию и теряете 1 Свет.",
+		"relic_desc": "Раз за бой даёт всем врагам 5 яда. Вы получаете 1 энергию и 5 Морока.",
 		"deck": ["board_strike", "board_strike", "linen_ward", "linen_ward", "herb_knot", "marsh_spores", "marsh_spores", "black_dew_brew", "fog_veil", "witch_root"],
 		"stitch": []
 	},
 	{
 		"id": "bellringer", "name": "Звонарь", "sub": "Страж затопленной колокольни",
-		"cell": Vector2i(2, 1), "suit": "bell", "hp": 72, "light": 3, "madness": 20,
+		"cell": Vector2i(2, 1), "suit": "bell", "hp": 72, "madness": 20,
 		"desc": "Играйте дешёвые карты подряд, чтобы чаще бить по всем врагам.",
 		"passive": "Каждая третья карта за ход наносит ещё 4 урона всем врагам.",
 		"relic_name": "Язык колокола", "tool": "Колокол", "deed": "удар −40%, +1 карта",
@@ -117,8 +117,8 @@ const KITS := {
 		"stitch": []
 	},
 	"candlebearer": {
-		"relic_name": "Медный гасильник", "tool": "Гасильник", "deed": "Свет → удар по всем",
-		"relic_desc": "Раз за бой гасит Свет до 2. За каждую потерянную единицу все получают 6 урона. +1 энергии и +1 карта.",
+		"relic_name": "Медный гасильник", "tool": "Гасильник", "deed": "15 урона всем",
+		"relic_desc": "Раз за бой наносит всем 15 урона. +1 энергии, +1 карта и +20 Морока.",
 		"deck": ["board_strike", "board_strike", "wick_spear", "wick_spear", "last_ember", "wax_rain", "linen_ward", "candle_stub", "wax_seal_guard", "candle_prayer"]
 	},
 	"sineater": {
@@ -150,19 +150,19 @@ const CARDS := {
 		"reverse": {"name": "Саван морока", "fx": {"ward": 9, "allBlight": 2, "madness": 5}},
 		"lore": "Красный крест по домотканому льну держит удар до первых петухов."},
 	"candle_prayer": {"id": "candle_prayer", "cost": 1, "suit": "wax", "art": [1, 2, 0], "rarity": "common", "target": "self",
-		"face": {"name": "Тёплая свеча", "fx": {"light": 1, "ward": 5, "draw": 1, "madness": -8}},
-		"reverse": {"name": "Чёрный огарок", "fx": {"light": -1, "will": 1, "draw": 2, "madness": 8}},
+		"face": {"name": "Тёплая свеча", "fx": {"ward": 5, "draw": 1, "madness": -13}},
+		"reverse": {"name": "Чёрный огарок", "fx": {"will": 1, "draw": 2, "madness": 13}},
 		"lore": "Пчелиный воск плачет золотом, пока ветер из проруби не задует фитиль."},
 	"gold_leaf_stroke": {"id": "gold_leaf_stroke", "cost": 1, "suit": "wax", "art": [1, 3, 0], "rarity": "common", "target": "enemy",
-		"face": {"name": "Золотой росчерк", "fx": {"dmg": 8, "lightBonus": 5, "gildHand": 1}},
+		"face": {"name": "Золотой росчерк", "fx": {"dmg": 11, "gildHand": 1}},
 		"reverse": {"name": "Ложный нимб", "fx": {"dmg": 13, "burn": 4, "madness": 8}},
 		"lore": "Тончайший листок сусального золота режет нечисть острее бритвы."},
 	"dark_varnish": {"id": "dark_varnish", "cost": 1, "suit": "mirror", "art": [1, 0, 1], "rarity": "common", "target": "enemy",
-		"face": {"name": "Тёмная олифа", "fx": {"dmg": 6, "darkBonus": 7, "madness": 12}},
-		"reverse": {"name": "Взгляд из доски", "fx": {"dmg": 12, "darkBonus": 8, "heal": 2}},
+		"face": {"name": "Тёмная олифа", "fx": {"dmg": 8, "madness": 12}},
+		"reverse": {"name": "Взгляд из доски", "fx": {"dmg": 14, "heal": 2}},
 		"lore": "Восемьдесят лет олифа темнеет — а на девяностый начинает видеть."},
 	"two_finger_sign": {"id": "two_finger_sign", "cost": 2, "suit": "wax", "art": [1, 1, 1], "rarity": "uncommon", "target": "enemy",
-		"face": {"name": "Двуперстие", "fx": {"dmg": 13, "ward": 7, "lightBonus": 6}},
+		"face": {"name": "Двуперстие", "fx": {"dmg": 17, "ward": 7}},
 		"reverse": {"name": "Перст Судии", "fx": {"allDmg": 14, "burn": 5, "madness": 10}},
 		"lore": "Старый чин не прощает тех, кто пришёл из-за замёрзшего моря."},
 	"red_thread_lash": {"id": "red_thread_lash", "cost": 1, "suit": "blood", "art": [1, 2, 1], "rarity": "common", "target": "enemy",
@@ -178,15 +178,15 @@ const CARDS := {
 		"reverse": {"name": "Багряная кудель", "fx": {"ward": 7, "allDmg": 7, "threadAll": true, "madness": 6}},
 		"lore": "Сорок зим плат хранили в сундуке, не вынимая на белый свет."},
 	"wax_seal_guard": {"id": "wax_seal_guard", "cost": 1, "suit": "wax", "art": [1, 1, 2], "rarity": "common", "target": "self",
-		"face": {"name": "Восковой заслон", "fx": {"ward": 9, "light": 1}},
+		"face": {"name": "Восковой заслон", "fx": {"ward": 9, "madness": -5}},
 		"reverse": {"name": "Кипящий воск", "fx": {"ward": 7, "allBurn": 5}},
 		"lore": "Семь крестовых печатей запирают порог от ночного гостя."},
 	"censer_swing": {"id": "censer_swing", "cost": 1, "suit": "wax", "art": [1, 2, 2], "rarity": "common", "target": "enemy",
-		"face": {"name": "Взмах кадила", "fx": {"dmg": 6, "burn": 5, "lightBonus": 4}},
+		"face": {"name": "Взмах кадила", "fx": {"dmg": 8, "burn": 5}},
 		"reverse": {"name": "Угарный дым", "fx": {"allDmg": 7, "allBurn": 5, "madness": 7}},
 		"lore": "Смола можжевельника горит багрово, когда рядом нежить."},
 	"immolation_psalm": {"id": "immolation_psalm", "cost": 1, "suit": "blood", "art": [1, 3, 2], "rarity": "uncommon", "target": "enemy",
-		"face": {"name": "Гарь скита", "fx": {"burnHandCard": true, "dmg": 14, "light": 1, "addToken": "sacred_ash"}},
+		"face": {"name": "Гарь скита", "fx": {"burnHandCard": true, "dmg": 14, "addToken": "sacred_ash", "madness": -5}},
 		"reverse": {"name": "Самосожжение", "fx": {"burnHandCard": true, "allDmg": 17, "selfDmg": 2, "addToken": "sacred_ash"}},
 		"lore": "Староверы запирали двери изнутри и пели до последнего бревна."},
 	"sin_gulp": {"id": "sin_gulp", "cost": 1, "suit": "mirror", "art": [1, 0, 3], "rarity": "common", "target": "enemy",
@@ -210,11 +210,11 @@ const CARDS := {
 		"reverse": {"name": "Чёрные споры", "fx": {"dmg": 5, "blight": 8, "madness": 5}},
 		"lore": "Вдохнёшь жёлтую пыльцу над трясиной — к утру прорастёшь мхом."},
 	"black_dew_brew": {"id": "black_dew_brew", "cost": 1, "suit": "swamp", "art": [2, 1, 0], "rarity": "uncommon", "target": "enemy",
-		"face": {"name": "Отвар багульника", "fx": {"blight": 6, "doubleBlightDark": true}},
+		"face": {"name": "Отвар багульника", "fx": {"blight": 8}},
 		"reverse": {"name": "Трупное цветение", "fx": {"blight": 7, "doubleBlightAll": true, "selfDmg": 2}},
 		"lore": "От багульника голова чугунная, а болотная гниль закипает вдвое."},
 	"fog_veil": {"id": "fog_veil", "cost": 1, "suit": "swamp", "art": [2, 2, 0], "rarity": "common", "target": "self",
-		"face": {"name": "Белый туман", "fx": {"ward": 7, "light": -1, "allBlight": 3}},
+		"face": {"name": "Белый туман", "fx": {"ward": 7, "allBlight": 3, "madness": 5}},
 		"reverse": {"name": "Гиблая топь", "fx": {"ward": 10, "allBlight": 5, "madness": 6}},
 		"lore": "Ни зги не видать — только хлюпает чёрная вода под половицами."},
 	"witch_root": {"id": "witch_root", "cost": 0, "suit": "swamp", "art": [2, 3, 0], "rarity": "uncommon", "target": "self",
@@ -230,7 +230,7 @@ const CARDS := {
 		"reverse": {"name": "Немой крик", "fx": {"ward": 11, "allDmg": 6, "nextTurnWill": 1}},
 		"lore": "Молчальник копит гул под рёбрами, как треснувший колокол."},
 	"iron_knell": {"id": "iron_knell", "cost": 2, "suit": "bell", "art": [2, 2, 1], "rarity": "uncommon", "target": "enemy",
-		"face": {"name": "Чугунный удар", "fx": {"dmg": 16, "daze": 1, "lightBonus": 6}},
+		"face": {"name": "Чугунный удар", "fx": {"dmg": 20, "daze": 1}},
 		"reverse": {"name": "Расколотый набат", "fx": {"dmg": 23, "allDmg": 6, "madness": 10}},
 		"lore": "От первого же удара лёд на Белом море трескается до дна."},
 	"echo_shield": {"id": "echo_shield", "cost": 1, "suit": "bell", "art": [3, 2, 0], "rarity": "common", "target": "self",
@@ -238,11 +238,11 @@ const CARDS := {
 		"reverse": {"name": "Звон в висках", "fx": {"ward": 6, "draw": 2, "will": 1, "madness": 10}},
 		"lore": "Медь ещё долго гудит в темноте, отгоняя мелкую мошкару и бесов."},
 	"northern_aurora": {"id": "northern_aurora", "cost": 0, "suit": "mirror", "art": [2, 3, 1], "rarity": "rare", "target": "self",
-		"face": {"name": "Сполохи зари", "fx": {"will": 2, "draw": 2, "light": 1, "exhaust": true}},
+		"face": {"name": "Сполохи зари", "fx": {"will": 2, "draw": 2, "exhaust": true, "madness": -5}},
 		"reverse": {"name": "Кровавое сияние", "fx": {"will": 2, "draw": 3, "allBurn": 5, "exhaust": true}},
 		"lore": "Когда небо горит алым, поморы запирают ставни на железный крюк."},
 	"silver_sickle": {"id": "silver_sickle", "cost": 1, "suit": "bone", "art": [2, 0, 2], "rarity": "common", "target": "enemy",
-		"face": {"name": "Полуночный серп", "fx": {"dmg": 9, "darkBonus": 6}},
+		"face": {"name": "Полуночный серп", "fx": {"dmg": 11}},
 		"reverse": {"name": "Жатва полудницы", "fx": {"allDmg": 12, "heal": 2, "madness": 6}},
 		"lore": "Зазубренный серп жнёт не рожь, а тени за спиной."},
 	"birch_bark_mask": {"id": "birch_bark_mask", "cost": 1, "suit": "bone", "art": [2, 1, 2], "rarity": "common", "target": "self",
@@ -250,7 +250,7 @@ const CARDS := {
 		"reverse": {"name": "Лик лешего", "fx": {"ward": 12, "allBlight": 3}},
 		"lore": "В берестяной харе лесной хозяин принимает путника за своего."},
 	"rowan_cross": {"id": "rowan_cross", "cost": 1, "suit": "wax", "art": [2, 2, 2], "rarity": "common", "target": "self",
-		"face": {"name": "Рябиновый крест", "fx": {"ward": 7, "heal": 3, "light": 1, "madness": -10}},
+		"face": {"name": "Рябиновый крест", "fx": {"ward": 7, "heal": 3, "madness": -15}},
 		"reverse": {"name": "Сухая рябина", "fx": {"ward": 8, "allBurn": 5, "heal": 2}},
 		"lore": "Мёрзлая рябина сладка после первой метели и хранит от сглаза."},
 	"wolf_jaw_trap": {"id": "wolf_jaw_trap", "cost": 2, "suit": "bone", "art": [2, 3, 2], "rarity": "uncommon", "target": "enemy",
@@ -258,7 +258,7 @@ const CARDS := {
 		"reverse": {"name": "Звериный оскал", "fx": {"dmg": 22, "heal": 4, "madness": 8}},
 		"lore": "Зубья кованы из старых церковных гвоздей."},
 	"six_winged_icon": {"id": "six_winged_icon", "cost": 2, "suit": "wax", "art": [2, 0, 3], "rarity": "rare", "target": "self",
-		"face": {"name": "Шестикрылый оклад", "fx": {"ward": 12, "allBurn": 6, "light": 2, "draw": 1}},
+		"face": {"name": "Шестикрылый оклад", "fx": {"ward": 12, "allBurn": 6, "draw": 1, "madness": -10}},
 		"reverse": {"name": "Чёрный Серафим", "fx": {"allDmg": 20, "allBurn": 6, "will": 1, "madness": 12}},
 		"lore": "Под шестью медными крыльями скрыто то, чему нельзя молиться."},
 	"crimson_stitchery": {"id": "crimson_stitchery", "cost": 1, "suit": "blood", "art": [3, 0, 0], "rarity": "rare", "target": "enemy",
@@ -266,7 +266,7 @@ const CARDS := {
 		"reverse": {"name": "Кровавое шитьё", "fx": {"allDmg": 15, "heal": 5, "threadAll": true}},
 		"lore": "Нитка сама ищет иглу и стягивает чужие раны."},
 	"black_ice_hole": {"id": "black_ice_hole", "cost": 2, "suit": "mirror", "art": [2, 2, 3], "rarity": "rare", "target": "enemy",
-		"face": {"name": "Чёрная полынья", "fx": {"dmg": 16, "darkBonus": 12, "daze": 1, "light": -1}},
+		"face": {"name": "Чёрная полынья", "fx": {"dmg": 20, "daze": 1, "madness": 5}},
 		"reverse": {"name": "Зов со дна моря", "fx": {"allDmg": 22, "allBlight": 6, "daze": 1}},
 		"lore": "Из незамерзающей проруби тянет солёной бездной."},
 
@@ -292,7 +292,7 @@ const CARDS := {
 		"reverse": {"name": "Вырванный язык", "fx": {"allDmg": 13, "daze": 2, "madness": 8}},
 		"lore": "Опальному колоколу рвали язык и ссылали его в Сибирь."},
 	"forty_candles": {"id": "forty_candles", "found": true, "cost": 2, "suit": "wax", "art": [3, 0, 1], "rarity": "rare", "target": "self",
-		"face": {"name": "Сорокоуст", "fx": {"ward": 14, "light": 2, "heal": 4, "madness": -10}},
+		"face": {"name": "Сорокоуст", "fx": {"ward": 14, "heal": 4, "madness": -20}},
 		"reverse": {"name": "Поминальный жар", "fx": {"ward": 9, "allBurn": 9, "draw": 1, "madness": 8}},
 		"lore": "Сорок свечей за упокой. Одна из них уже ваша."},
 
@@ -306,7 +306,7 @@ const CARDS := {
 		"reverse": {"name": "Проколотый палец", "fx": {"dmg": 7, "ward": 6, "threadTarget": true, "selfDmg": 1}},
 		"lore": "Мать носила его на живой руке, бабка на мёртвой."},
 	"candle_stub": {"id": "candle_stub", "cost": 1, "suit": "wax", "art": [5, 2, 0], "rarity": "basic", "target": "self",
-		"face": {"name": "Огарок в ладони", "fx": {"ward": 5, "light": 1, "allBurn": 2}},
+		"face": {"name": "Огарок в ладони", "fx": {"ward": 5, "allBurn": 2, "madness": -5}},
 		"reverse": {"name": "Обожжённая ладонь", "fx": {"ward": 5, "allBurn": 5, "selfDmg": 1}},
 		"lore": "Ветер гасит свечу, но не того, кто её прикрыл."},
 	"funeral_bread": {"id": "funeral_bread", "cost": 1, "suit": "mirror", "art": [5, 0, 1], "rarity": "basic", "target": "self",
@@ -356,7 +356,7 @@ const CARDS := {
 		"reverse": {"name": "Стук изнутри", "fx": {"ward": 22, "allDmg": 14, "madness": 6}},
 		"lore": "Старики долбили её загодя и спали в ней, чтобы смерть привыкла."},
 	"fire_baptism": {"id": "fire_baptism", "cost": 3, "suit": "wax", "art": [4, 2, 2], "rarity": "rare", "target": "enemy",
-		"face": {"name": "Огненное крещение", "fx": {"dmg": 35, "burn": 9, "light": 1}},
+		"face": {"name": "Огненное крещение", "fx": {"dmg": 35, "burn": 9, "madness": -5}},
 		"reverse": {"name": "Гарь до небес", "fx": {"dmg": 46, "allBurn": 9, "selfDmg": 3}},
 		"lore": "Двери заложили изнутри. Пели до самой крыши."},
 
@@ -402,8 +402,8 @@ const CARDS := {
 		"reverse": {"name": "Общая могила", "fx": {"allDmg": 18, "heal": 3, "threadAll": true}},
 		"lore": "В моровую зиму у савана знали, где начало, а до края так и не дошили."},
 	"wick_spear": {"id": "wick_spear", "own": "candlebearer", "cost": 1, "suit": "wax", "art": [7, 1, 1], "rarity": "common", "target": "enemy",
-		"face": {"name": "Фитиль-копьё", "fx": {"dmg": 8, "burn": 3, "lightBonus": 3}},
-		"reverse": {"name": "Чадящее копьё", "fx": {"dmg": 12, "burn": 5, "light": -1}},
+		"face": {"name": "Фитиль-копьё", "fx": {"dmg": 10, "burn": 3}},
+		"reverse": {"name": "Чадящее копьё", "fx": {"dmg": 12, "burn": 5, "madness": 5}},
 		"lore": "Старец выдернул из свечи фитиль, а за ним из воска вышло железное остриё."},
 	"wax_rain": {"id": "wax_rain", "own": "candlebearer", "cost": 1, "suit": "wax", "art": [7, 2, 1], "rarity": "common", "target": "self",
 		"face": {"name": "Восковой дождь", "fx": {"ward": 5, "allBurn": 5}},
@@ -414,11 +414,11 @@ const CARDS := {
 		"reverse": {"name": "Уголь за пазухой", "fx": {"dmg": 9, "allBurn": 3, "detonate": true, "madness": 6}},
 		"lore": "Уголь с родного пепелища везли за пазухой, и он всю дорогу грелся о сердце."},
 	"burning_vow": {"id": "burning_vow", "own": "candlebearer", "cost": 2, "suit": "wax", "art": [8, 1, 0], "rarity": "uncommon", "target": "self",
-		"face": {"name": "Горящий обет", "fx": {"ward": 12, "light": 2, "nextTurnWill": 1}},
+		"face": {"name": "Горящий обет", "fx": {"ward": 12, "nextTurnWill": 1, "madness": -10}},
 		"reverse": {"name": "Обет пепла", "fx": {"ward": 10, "allBurn": 8, "nextTurnWill": 1, "selfDmg": 2}},
 		"lore": "Сгорела грамота с обетом, а буквы ещё долго тлели на языке."},
 	"host_of_candles": {"id": "host_of_candles", "own": "candlebearer", "cost": 3, "suit": "wax", "art": [8, 2, 0], "rarity": "rare", "target": "self",
-		"face": {"name": "Свечное воинство", "fx": {"allDmg": 17, "allBurn": 9, "light": 2}},
+		"face": {"name": "Свечное воинство", "fx": {"allDmg": 17, "allBurn": 9, "madness": -10}},
 		"reverse": {"name": "Чёрная всенощная", "fx": {"allDmg": 23, "allBurn": 11, "madness": 10}},
 		"lore": "Поутру на месте сгоревшего скита стояли ровными рядами восковые свечи."},
 	"whisper_confession": {"id": "whisper_confession", "own": "sineater", "cost": 1, "suit": "mirror", "art": [8, 0, 1], "rarity": "common", "target": "enemy",
@@ -446,8 +446,8 @@ const CARDS := {
 		"reverse": {"name": "Поздний цвет", "fx": {"blight": 9, "spreadBlight": true, "madness": 6}},
 		"lore": "На гнилом пне цветы раскрываются с той стороны, где под корнями лежит кость."},
 	"fog_step": {"id": "fog_step", "own": "whisperer", "cost": 0, "suit": "swamp", "art": [9, 0, 1], "rarity": "common", "target": "self",
-		"face": {"name": "Шаг в туман", "fx": {"ward": 5, "light": -1}},
-		"reverse": {"name": "Шаг мимо тропы", "fx": {"ward": 5, "allBlight": 2, "light": -1}},
+		"face": {"name": "Шаг в туман", "fx": {"ward": 5, "madness": 5}},
+		"reverse": {"name": "Шаг мимо тропы", "fx": {"ward": 5, "allBlight": 2, "madness": 5}},
 		"lore": "Ульяна шагнула в туман по росе, а вышла по первому снегу."},
 	"leech_kiss": {"id": "leech_kiss", "own": "whisperer", "cost": 1, "suit": "blood", "art": [9, 1, 1], "rarity": "uncommon", "target": "enemy",
 		"face": {"name": "Поцелуй пиявки", "fx": {"dmg": 6, "blight": 4, "heal": 3}},
@@ -488,17 +488,17 @@ const CARDS := {
 		"reverse": {"name": "Бритва стекла", "fx": {"dmg": 11, "draw": 1, "exhaust": true}},
 		"lore": "В каждом осколке остаётся чей-то прищур."},
 	"sacred_ash": {"id": "sacred_ash", "cost": 0, "suit": "wax", "art": [3, 1, 0], "rarity": "token", "isToken": true, "target": "self",
-		"face": {"name": "Священный пепел", "fx": {"ward": 6, "light": 1, "draw": 1, "exhaust": true}},
+		"face": {"name": "Священный пепел", "fx": {"ward": 6, "draw": 1, "exhaust": true, "madness": -5}},
 		"reverse": {"name": "Горячая зола", "fx": {"allBurn": 6, "will": 1, "exhaust": true}},
 		"lore": "Тёплая ещё зола сгоревшего иконостаса."},
 
 	# Living Phobias
 	"phobia_nycto": {"id": "phobia_nycto", "cost": 1, "suit": "phobia", "art": [2, 2, 3], "rarity": "phobia", "isPhobia": true, "target": "self",
-		"onDraw": {"light": -1, "madness": 6, "msg": "Боязнь тьмы притушила свечу!"},
+		"onDraw": {"madness": 8, "msg": "Боязнь тьмы: +8 Морока."},
 		"onTurnEnd": {"madness": 6},
-		"face": {"name": "Боязнь тьмы", "fx": {"light": 1, "madness": -6, "exhaust": true}},
-		"reverse": {"name": "Боязнь тьмы", "fx": {"light": 1, "madness": -6, "exhaust": true}},
-		"lore": "При доборе гасит Свечу на 1. Разыграйте, чтобы сжечь страх."},
+		"face": {"name": "Боязнь тьмы", "fx": {"madness": -11, "exhaust": true}},
+		"reverse": {"name": "Боязнь тьмы", "fx": {"madness": -11, "exhaust": true}},
+		"lore": "При доборе добавляет Морок. Разыграйте, чтобы сжечь страх."},
 	"phobia_web": {"id": "phobia_web", "cost": 1, "suit": "phobia", "art": [2, 3, 3], "rarity": "phobia", "isPhobia": true, "target": "self",
 		"onDraw": {"webNeighbor": true, "msg": "Паучья кудель спеленала соседнюю карту!"},
 		"face": {"name": "Паучья кудель", "fx": {"clearWebs": true, "ward": 3, "exhaust": true}},
@@ -513,15 +513,15 @@ const CARDS := {
 		"onDraw": {"disguise": true},
 		"face": {"name": "Фобия: Двойник", "fx": {"selfDmg": 3, "madness": 10, "draw": 1, "exhaust": true}},
 		"reverse": {"name": "Фобия: Двойник", "fx": {"selfDmg": 3, "madness": 10, "draw": 1, "exhaust": true}},
-		"lore": "Притворяется другой картой в вашей руке, пока не поднесёте к свече."}
+		"lore": "Притворяется другой картой в вашей руке, пока не рассмотрите её вблизи."}
 }
 
 const OKLADS := [
-	{"id": "seven_eyes", "name": "Оклад Семи Очей", "desc": "Во Тьме ваши атаки бьют ×1.45 (мин. +4). Вплетает Боязнь тьмы.", "curse": "phobia_nycto"},
+	{"id": "seven_eyes", "name": "Оклад Семи Очей", "desc": "На Изнанке ваши атаки сильнее на 4. Добавляет в колоду Боязнь тьмы.", "curse": "phobia_nycto"},
 	{"id": "paraskeva_needle", "name": "Игла Параскевы", "desc": "Сшитые карты получают +4 к урону и щиту. Цена −1, минимум 1. После второго шва минимум 2."},
 	{"id": "black_ice_mirror", "name": "Осколок Зазеркалья", "desc": "На Изнанке первая карта в ход срабатывает ДВАЖДЫ! Вплетает Фобию «Двойник».", "curse": "phobia_mimic"},
-	{"id": "beeswax_heart", "name": "Восковое сердце", "desc": "В конце хода каждая оставшаяся единица энергии даёт 5 щита. Свет не падает ниже 1."},
-	{"id": "old_believer_crown", "name": "Венец Старовера", "desc": "+4 урона по врагам на Свету. В начале боя +1 Свет."},
+	{"id": "beeswax_heart", "name": "Восковое сердце", "desc": "В конце хода каждая оставшаяся единица энергии даёт 5 щита."},
+	{"id": "old_believer_crown", "name": "Венец Старовера", "desc": "На Лике ваши атаки сильнее на 3."},
 	{"id": "birch_seraph", "name": "Берестяной Шестикрыл", "desc": "Каждая 3-я карта за ход даёт +1 энергию и тянет 1 карту."},
 	{"id": "mourner_belt", "name": "Пояс Плакальщика", "desc": "При доборе любой Фобии вы получаете 5 щита и тянете карту."},
 	{"id": "swamp_censer", "name": "Торфяная ладанка", "desc": "В начале хода все враги получают +3 яда."},
@@ -541,40 +541,33 @@ const OKLADS := [
 ]
 
 const LANDS := [
-	{"id": "woods_ambush", "kind": "battle", "tag": "dark", "art_foe": Vector2i(0, 0), "name": "Чёрная засека", "short": "Бой",
-		"desc": "Схватка с нечистью в буреломе. Награда: карта, серебро и +4 ОЗ.",
-		"comboTag": "sacred", "comboText": "После Святыни: +15 серебра и бесплатная Позолота карты!"},
-	{"id": "red_stitchery", "kind": "stitch", "tag": "blood", "art_single": "stitch", "name": "Красная Швейня", "short": "Швейня",
-		"desc": "Объедините две карты в одну или вылечите 14 ОЗ.",
-		"comboTag": "blood", "comboText": "После Крови: новая сшитая карта получит печать «Кровавая роса»!"},
-	{"id": "icon_cell", "kind": "seal", "tag": "sacred", "art_card": [1, 3, 0], "name": "Иконописная келья", "short": "Келья",
-		"desc": "Улучшите одну карту печатью или уберите Фобию из колоды.",
-		"comboTag": "dark", "comboText": "После Тьмы: +10 ОЗ и +10 серебра при входе."},
-	{"id": "ice_hole_elite", "kind": "elite", "tag": "dark", "art_foe": Vector2i(3, 0), "name": "Чёрная полынья", "short": "Страж",
-		"desc": "Опасный страж. Награда за победу — серебро, талисман и выбор между сильной картой и шитьём.",
-		"comboTag": "dark", "comboText": "Двойная Тьма: дополнительная редкая печать на карту!"},
-	{"id": "antiquarian", "kind": "shop", "tag": "sacred", "art_single": "shop", "name": "Лавка Старьёвщика", "short": "Лавка",
-		"desc": "Купите карты, талисман или лечение. Можно удалить карту или сшить две в одну.",
-		"comboTag": "sacred", "comboText": "Благой путь: скидка 25% и +18 серебра!"},
-	{"id": "burned_skete", "kind": "rest", "tag": "sacred", "art_card": [1, 3, 2], "name": "Погорелый скит", "short": "Привал",
-		"desc": "Вылечите 35% ОЗ, усильте две карты или позолотите одну.",
-		"comboTag": "blood", "comboText": "После Крови: смывает Фобию и даёт +6 макс. ОЗ!"},
-	{"id": "dark_font_event", "kind": "event", "tag": "blood", "art_card": [1, 0, 3], "name": "Купель Морока", "short": "Встреча",
-		"desc": "Тайная встреча у чёрной воды: гадание в проруби, окладчик или Эхо павших.",
-		"comboTag": "dark", "comboText": "Глубокий морок: +20 серебра."},
+	{"id": "woods_ambush", "kind": "battle", "art_foe": Vector2i(0, 0), "name": "Чёрная засека", "short": "Бой",
+		"desc": "Схватка с нечистью в буреломе. Награда: карта, серебро и +4 ОЗ."},
+	{"id": "red_stitchery", "kind": "stitch", "art_single": "stitch", "name": "Красная Швейня", "short": "Швейня",
+		"desc": "Объедините две карты в одну или вылечите 14 ОЗ."},
+	{"id": "icon_cell", "kind": "seal", "art_card": [1, 3, 0], "name": "Иконописная келья", "short": "Келья",
+		"desc": "Улучшите одну карту печатью или уберите Фобию из колоды."},
+	{"id": "ice_hole_elite", "kind": "elite", "art_foe": Vector2i(3, 0), "name": "Чёрная полынья", "short": "Страж",
+		"desc": "Опасный страж. Награда за победу — серебро, талисман и выбор между сильной картой и шитьём."},
+	{"id": "antiquarian", "kind": "shop", "art_single": "shop", "name": "Лавка Старьёвщика", "short": "Лавка",
+		"desc": "Купите карты, талисман или лечение. Можно удалить карту или сшить две в одну."},
+	{"id": "burned_skete", "kind": "rest", "art_card": [1, 3, 2], "name": "Погорелый скит", "short": "Привал",
+		"desc": "Вылечите 35% ОЗ, усильте две карты или позолотите одну."},
+	{"id": "dark_font_event", "kind": "event", "art_card": [1, 0, 3], "name": "Купель Морока", "short": "Встреча",
+		"desc": "Тайная встреча у чёрной воды: гадание в проруби, окладчик или Эхо павших."},
 
 	# Each act has lands of its own; "event" is the story they always tell
-	{"id": "boundary_stone", "kind": "event", "event": "boundary_stone", "tag": "blood", "art_event": [5, 0, 0], "name": "Межевой камень", "short": "Камень",
+	{"id": "boundary_stone", "kind": "event", "event": "boundary_stone", "art_event": [5, 0, 0], "name": "Межевой камень", "short": "Камень",
 		"desc": "У старого идола можно усилить сразу всю колоду."},
-	{"id": "sunken_bell", "kind": "event", "event": "sunken_bell", "tag": "dark", "art_event": [5, 1, 0], "name": "Утонувший колокол", "short": "Колокол",
+	{"id": "sunken_bell", "kind": "event", "event": "sunken_bell", "art_event": [5, 1, 0], "name": "Утонувший колокол", "short": "Колокол",
 		"desc": "Он стоит только на нижнем берегу. Здесь можно добыть талисман, но плата высока."},
-	{"id": "river_ferry", "kind": "event", "event": "river_ferry", "tag": "sacred", "art_event": [5, 2, 0], "name": "Переправа", "short": "Переправа",
+	{"id": "river_ferry", "kind": "event", "event": "river_ferry", "art_event": [5, 2, 0], "name": "Переправа", "short": "Переправа",
 		"desc": "Здесь сходятся оба берега. Последняя остановка перед боссом: подлечиться, заработать или сшить карты."},
-	{"id": "royal_gate", "kind": "elite", "tag": "sacred", "art_event": [5, 0, 1], "name": "Царские врата", "short": "Страж врат",
+	{"id": "royal_gate", "kind": "elite", "art_event": [5, 0, 1], "name": "Царские врата", "short": "Страж врат",
 		"desc": "Страж врат. Награда за победу — серебро, талисман и выбор между сильной картой и шитьём."},
-	{"id": "ice_confession", "kind": "event", "event": "ice_confession", "tag": "sacred", "art_event": [5, 1, 1], "name": "Ледяная исповедь", "short": "Исповедь",
+	{"id": "ice_confession", "kind": "event", "event": "ice_confession", "art_event": [5, 1, 1], "name": "Ледяная исповедь", "short": "Исповедь",
 		"desc": "Пройти к алтарю без боя. Стража не будет, но не будет и его награды, а исповедь берёт свою плату."},
-	{"id": "unpainted_room", "kind": "event", "event": "unpainted_room", "tag": "sacred", "art_event": [5, 2, 1], "name": "Недописанная комната", "short": "Комната",
+	{"id": "unpainted_room", "kind": "event", "event": "unpainted_room", "art_event": [5, 2, 1], "name": "Недописанная комната", "short": "Комната",
 		"desc": "Единственное тихое место за иконой. Тут можно дописать себя самого."}
 ]
 
@@ -585,8 +578,7 @@ const ENEMIES := {
 		"react": {"if": "alone", "need": 1, "move": {"type": "atk", "val": 10, "label": "Отчаянный бросок"}, "text": "Оставшись один, волк бросается отчаянно: 10 урона вместо обычного приёма."},
 		"moves": [{"type": "atk", "val": 7, "label": "Рваный укус"}, {"type": "atk_mad", "val": 5, "mad": 10, "label": "Вой в буран"}]},
 	"swamp_ikotka": {"id": "swamp_ikotka", "name": "Болотная икотка", "cell": Vector2i(1, 0), "hp": 22,
-		"react": {"if": "light_low", "need": 1, "move": {"type": "atk_mad", "val": 7, "mad": 8, "label": "Голос из горла"}, "text": "Когда Света 1 или меньше, икотка говорит вашим голосом: бьёт сильнее и копит Морок."},
-		"moves": [{"type": "atk_dark", "val": 5, "light": -1, "label": "Сырой плевок"}, {"type": "ward_mad", "ward": 6, "mad": 12, "label": "Шёпот"}]},
+		"moves": [{"type": "atk_dark", "val": 5, "mad": 5, "label": "Сырой плевок"}, {"type": "ward_mad", "ward": 6, "mad": 12, "label": "Шёпот"}]},
 	"poludnitsa": {"id": "poludnitsa", "name": "Полудница", "cell": Vector2i(2, 0), "hp": 31,
 		"react": {"if": "ward", "need": 10, "move": {"type": "ward", "ward": 8, "label": "Ждёт полудня"}, "text": "Если у вас 10 щита, Полудница не бьёт, а выжидает и прикрывается сама."},
 		"moves": [{"type": "atk", "val": 9, "label": "Удар серпом"}, {"type": "atk_ward", "val": 6, "ward": 6, "label": "Кружение"}]},
@@ -596,7 +588,7 @@ const ENEMIES := {
 		"react": {"if": "madness", "need": 50, "move": {"type": "atk_mad", "val": 6, "mad": -15, "label": "Отпевание"}, "text": "На Изнанке дьяк отпевает вас: слабый удар, но снимает 15 Морока."},
 		"moves": [{"type": "atk_mad", "val": 8, "mad": 12, "label": "Мокрая псалтырь"}, {"type": "atk_ward", "val": 9, "ward": 8, "label": "Ледяная ряса"}]},
 	"self_burner": {"id": "self_burner", "name": "Чернец-пепельник", "cell": Vector2i(1, 1), "hp": 35,
-		"react": {"if": "wounded", "need": 1, "move": {"type": "atk_mad", "val": 14, "light": 1, "label": "Вспышка"}, "text": "Раненный до половины, пепельник вспыхивает: 14 урона, но свеча получит 1 Свет."},
+		"react": {"if": "wounded", "need": 1, "move": {"type": "atk_mad", "val": 14, "mad": -5, "label": "Вспышка"}, "text": "Раненный до половины, пепельник вспыхивает: 14 урона, но снимает 5 Морока."},
 		"moves": [{"type": "atk", "val": 11, "label": "Головня"}, {"type": "atk_mad", "val": 8, "mad": 10, "label": "Канон гари"}]},
 	"mirror_bride": {"id": "mirror_bride", "name": "Зеркальная невеста", "cell": Vector2i(2, 1), "hp": 58, "elite": true,
 		"moves": [{"type": "atk_curse", "val": 10, "phobia": "phobia_mimic", "label": "Венчание со стеклом"}, {"type": "atk", "val": 14, "label": "Осколки"}]},
@@ -610,37 +602,33 @@ const ENEMIES := {
 	"kikimora": {"id": "kikimora", "name": "Кикимора-Узелница", "sheet": 2, "cell": Vector2i(1, 0), "hp": 40, "elite": true,
 		"moves": [{"type": "atk_web", "val": 7, "label": "Спутанная пряжа"}, {"type": "atk_mad", "val": 10, "mad": 8, "label": "Ночной стрёкот"}]},
 	"ice_vodyanoy": {"id": "ice_vodyanoy", "name": "Ледяной Водяной", "sheet": 2, "cell": Vector2i(2, 0), "hp": 62, "elite": true,
-		"moves": [{"type": "atk_dark", "val": 11, "light": -1, "label": "Чёрная волна"}, {"type": "atk_ward", "val": 10, "ward": 10, "label": "Ледяная чешуя"}]},
+		"moves": [{"type": "atk_dark", "val": 11, "mad": 5, "label": "Чёрная волна"}, {"type": "atk_ward", "val": 10, "ward": 10, "label": "Ледяная чешуя"}]},
 	"bell_ghoul": {"id": "bell_ghoul", "name": "Колокольный Упырь", "sheet": 2, "cell": Vector2i(0, 1), "hp": 54, "elite": true,
 		"moves": [{"type": "atk_mad", "val": 11, "mad": 12, "label": "Трещина в меди"}, {"type": "atk_curse", "val": 9, "phobia": "phobia_chill", "label": "Могильный звон"}, {"type": "atk", "val": 15, "label": "Когти из-под купола"}]},
 	"faceless_scribe": {"id": "faceless_scribe", "name": "Безликий Писец", "sheet": 2, "cell": Vector2i(1, 1), "hp": 70, "elite": true,
 		"moves": [{"type": "atk_curse", "val": 11, "phobia": "phobia_mimic", "label": "Стереть лик"}, {"type": "atk_mad", "val": 13, "mad": 12, "label": "Чёрный левкас"}]},
 	"wax_hermit": {"id": "wax_hermit", "name": "Восковой Схимник", "sheet": 2, "cell": Vector2i(2, 1), "hp": 78, "elite": true,
-		"moves": [{"type": "atk_ward", "val": 11, "ward": 12, "label": "Литой покров"}, {"type": "atk_dark", "val": 14, "light": -2, "label": "Задутый фитиль"}]},
+		"moves": [{"type": "atk_ward", "val": 11, "ward": 12, "label": "Литой покров"}, {"type": "atk_dark", "val": 14, "mad": 10, "label": "Задутый фитиль"}]},
 	# Painted on foes3.jpg (3x2)
 	"bannik": {"id": "bannik", "name": "Банник", "sheet": 3, "cell": Vector2i(0, 0), "hp": 29,
-		"react": {"if": "light_high", "need": 4, "move": {"type": "atk_dark", "val": 4, "light": -2, "label": "Густой пар"}, "text": "При 4–5 Света Банник пускает густой пар: бьёт слабо, но гасит 2 Света."},
 		"moves": [{"type": "atk", "val": 8, "label": "Кипяток"}, {"type": "atk_mad", "val": 5, "mad": 8, "label": "Угарный пар"}]},
 	"net_drowner": {"id": "net_drowner", "name": "Мёртвый рыбак", "sheet": 3, "cell": Vector2i(1, 0), "hp": 37,
 		"moves": [{"type": "atk_web", "val": 8, "label": "Рваная сеть"}, {"type": "atk", "val": 12, "label": "Ржавый крюк"}]},
 	"white_silent": {"id": "white_silent", "name": "Белый Молчальник", "sheet": 3, "cell": Vector2i(2, 0), "hp": 45,
 		"moves": [{"type": "atk", "val": 13, "label": "Немая стужа"}, {"type": "atk_ward", "val": 10, "ward": 10, "label": "Снежный саван"}]},
 	"lamp_moth": {"id": "lamp_moth", "name": "Лампадная моль", "sheet": 3, "cell": Vector2i(0, 1), "hp": 34,
-		"moves": [{"type": "atk_dark", "val": 9, "light": -1, "label": "Пьёт огонь"}, {"type": "atk", "val": 11, "label": "Пыльца очей"}]},
+		"moves": [{"type": "atk_dark", "val": 9, "mad": 5, "label": "Пьёт огонь"}, {"type": "atk", "val": 11, "label": "Пыльца очей"}]},
 	"ice_chorister": {"id": "ice_chorister", "name": "Ледяной Певчий", "sheet": 3, "cell": Vector2i(1, 1), "hp": 42,
 		"moves": [{"type": "atk_mad", "val": 10, "mad": 12, "label": "Мёрзлый псалом"}, {"type": "atk_ward", "val": 9, "ward": 8, "label": "Ледяной хор"}]},
 	"raven_sexton": {"id": "raven_sexton", "name": "Пономарь-Ворон", "sheet": 3, "cell": Vector2i(2, 1), "hp": 45,
-		"react": {"if": "light_high", "need": 4, "move": {"type": "atk_dark", "val": 8, "light": -2, "label": "Задувает свечи"}, "text": "При 4–5 Света Ворон задувает свечи: удар слабее, но Света меньше на 2."},
 		"moves": [{"type": "atk_curse", "val": 10, "phobia": "phobia_nycto", "label": "Гасит свечи"}, {"type": "atk", "val": 14, "label": "Чёрный клюв"}]},
 	# Painted on foes4.jpg (3x2)
 	"straw_effigy": {"id": "straw_effigy", "name": "Жатвенное чучело", "sheet": 4, "cell": Vector2i(0, 0), "hp": 33,
 		"moves": [{"type": "atk", "val": 8, "label": "Колючий обхват"}, {"type": "atk_ward", "val": 5, "ward": 7, "label": "Сноп на сноп"}]},
 	"ice_weeper": {"id": "ice_weeper", "name": "Ледяная плакальщица", "sheet": 4, "cell": Vector2i(1, 0), "hp": 40,
-		"react": {"if": "light_low", "need": 1, "move": {"type": "atk_curse", "val": 9, "phobia": "phobia_chill", "label": "Слёзы в темноте"}, "text": "Когда Света 1 или меньше, плакальщица подбрасывает Трупный озноб."},
 		"moves": [{"type": "atk_mad", "val": 8, "mad": 8, "label": "Причет"}, {"type": "atk", "val": 12, "label": "Ледяные пальцы"}]},
 	"censer_bat": {"id": "censer_bat", "name": "Кадильный нетопырь", "sheet": 4, "cell": Vector2i(2, 0), "hp": 35,
-		"react": {"if": "light_high", "need": 4, "move": {"type": "ward", "ward": 12, "label": "Прячется в дыму"}, "text": "При 4–5 Света нетопырь не бьёт, а прячется в дыму: 12 щита."},
-		"moves": [{"type": "atk_dark", "val": 9, "light": -1, "label": "Чёрный ладан"}, {"type": "atk", "val": 13, "label": "Удар цепью"}]},
+		"moves": [{"type": "atk_dark", "val": 9, "mad": 5, "label": "Чёрный ладан"}, {"type": "atk", "val": 13, "label": "Удар цепью"}]},
 	"forest_mother": {"id": "forest_mother", "name": "Лосиная Матерь", "sheet": 4, "cell": Vector2i(0, 1), "hp": 54, "elite": true,
 		"react": {"if": "wounded", "need": 1, "move": {"type": "atk", "val": 15, "label": "Удар рогами"}, "text": "Раненная до половины, Матерь опускает рога: 15 урона вместо каждого второго приёма."},
 		"moves": [{"type": "atk", "val": 11, "label": "Топот стада"}, {"type": "atk_ward", "val": 7, "ward": 9, "label": "Кора и мох"}]},
@@ -650,33 +638,33 @@ const ENEMIES := {
 		"moves": [{"type": "atk_mad", "val": 13, "mad": 10, "label": "Цветной луч"}, {"type": "atk_curse", "val": 12, "phobia": "phobia_mimic", "label": "Лик в осколке"}]},
 	# The upturned Pomorye of act 4, painted on foes5.jpg (3x2)
 	"mirror_pilgrim": {"id": "mirror_pilgrim", "name": "Встречный путник", "sheet": 5, "cell": Vector2i(0, 0), "hp": 42,
-		"moves": [{"type": "atk", "val": 13, "label": "Ваш же удар"}, {"type": "atk_dark", "val": 9, "light": -1, "label": "Чёрная свеча"}]},
+		"moves": [{"type": "atk", "val": 13, "label": "Ваш же удар"}, {"type": "atk_dark", "val": 9, "mad": 5, "label": "Чёрная свеча"}]},
 	"salt_widow": {"id": "salt_widow", "name": "Соляная вдова", "sheet": 5, "cell": Vector2i(1, 0), "hp": 48,
 		"react": {"if": "ward", "need": 14, "move": {"type": "atk_curse", "val": 8, "phobia": "phobia_chill", "label": "Соль на раны"}, "text": "Если у вас 14 щита, вдова бьёт слабее, но подбрасывает Трупный озноб."},
 		"moves": [{"type": "atk", "val": 14, "label": "Горсть соли"}, {"type": "atk_ward", "val": 10, "ward": 10, "label": "Соляной столп"}]},
 	"choir_cluster": {"id": "choir_cluster", "name": "Сросшийся клирос", "sheet": 5, "cell": Vector2i(2, 0), "hp": 40,
 		"moves": [{"type": "atk_mad", "val": 10, "mad": 10, "label": "Псалом задом наперёд"}, {"type": "atk", "val": 12, "label": "Общий крик"}]},
 	"star_eater": {"id": "star_eater", "name": "Звездоед", "sheet": 5, "cell": Vector2i(0, 1), "hp": 41,
-		"moves": [{"type": "atk_dark", "val": 11, "light": -2, "label": "Съедает огонь"}, {"type": "atk", "val": 14, "label": "Полный рот звёзд"}]},
+		"moves": [{"type": "atk_dark", "val": 11, "mad": 10, "label": "Съедает огонь"}, {"type": "atk", "val": 14, "label": "Полный рот звёзд"}]},
 	"gate_of_hands": {"id": "gate_of_hands", "name": "Врата из рук", "sheet": 5, "cell": Vector2i(1, 1), "hp": 82, "elite": true,
 		"moves": [{"type": "atk_web", "val": 11, "label": "Хватают за полы"}, {"type": "atk_ward", "val": 10, "ward": 14, "label": "Смыкаются"}, {"type": "atk", "val": 18, "label": "Захлопываются"}]},
 	"sun_thief": {"id": "sun_thief", "name": "Укравший солнце", "sheet": 5, "cell": Vector2i(2, 1), "hp": 66, "elite": true,
-		"moves": [{"type": "atk_dark", "val": 11, "light": -2, "label": "Прячет за пазуху"}, {"type": "atk", "val": 15, "label": "Обжигает светом"}]},
+		"moves": [{"type": "atk_dark", "val": 11, "mad": 10, "label": "Прячет за пазуху"}, {"type": "atk", "val": 15, "label": "Обжигает светом"}]},
 	# Second masters of the acts and the last one; drawn from their lair paintings
 	"boss_wolf_shepherd": {"id": "boss_wolf_shepherd", "name": "Волчий Пастух", "cell": Vector2i(0, 0), "hp": 56, "boss": true,
 		"moves": [{"type": "atk", "val": 6, "label": "Удар посохом"}, {"type": "summon", "val": 5, "summon": "birch_wolf", "label": "Зов стаи"}, {"type": "atk_mad", "val": 6, "mad": 6, "label": "Звон бубенцов"}]},
 	"boss_black_helmsman": {"id": "boss_black_helmsman", "name": "Чёрный Кормщик", "cell": Vector2i(2, 2), "hp": 88, "boss": true,
-		"moves": [{"type": "atk_ward", "val": 4, "ward": 9, "label": "Доски скрипят"}, {"type": "atk_dark", "val": 6, "light": -1, "label": "Солёный ветер"}, {"type": "atk", "val": 11, "label": "ДЕВЯТЫЙ ВАЛ"}]},
+		"moves": [{"type": "atk_ward", "val": 4, "ward": 9, "label": "Доски скрипят"}, {"type": "atk_dark", "val": 6, "mad": 5, "label": "Солёный ветер"}, {"type": "atk", "val": 11, "label": "ДЕВЯТЫЙ ВАЛ"}]},
 	"boss_white_mother": {"id": "boss_white_mother", "name": "Метель-Матушка", "cell": Vector2i(3, 2), "hp": 132, "boss": true,
-		"moves": [{"type": "atk_ward", "val": 11, "ward": 10, "label": "Белый лик · Стужа"}, {"type": "atk_dark", "val": 12, "light": -1, "label": "Чёрный лик · Пустота"}, {"type": "atk_curse", "val": 11, "phobia": "phobia_chill", "label": "Белый лик · Саван"}, {"type": "atk_mad", "val": 14, "mad": 12, "label": "Чёрный лик · Вьюга"}]},
+		"moves": [{"type": "atk_ward", "val": 11, "ward": 10, "label": "Белый лик · Стужа"}, {"type": "atk_dark", "val": 12, "mad": 5, "label": "Чёрный лик · Пустота"}, {"type": "atk_curse", "val": 11, "phobia": "phobia_chill", "label": "Белый лик · Саван"}, {"type": "atk_mad", "val": 14, "mad": 12, "label": "Чёрный лик · Вьюга"}]},
 	"boss_first_painter": {"id": "boss_first_painter", "name": "Тот, Кто Писал", "cell": Vector2i(3, 2), "hp": 176, "boss": true,
 		"moves": [{"type": "atk_curse", "val": 13, "phobia": "phobia_mimic", "label": "Первый набросок"}, {"type": "atk_ward", "val": 14, "ward": 14, "label": "Слой левкаса"}, {"type": "atk_mad", "val": 19, "mad": 14, "label": "ПОСЛЕДНИЙ МАЗОК"}]},
 	"boss_midnight_spinner": {"id": "boss_midnight_spinner", "name": "Пряха Полуночи", "cell": Vector2i(1, 2), "hp": 82, "boss": true,
 		"moves": [{"type": "atk_web", "val": 9, "label": "Узел судьбы"}, {"type": "atk_curse", "val": 11, "phobia": "phobia_web", "label": "Прялка ночи"}, {"type": "atk_ward", "val": 13, "ward": 9, "label": "Покров"}]},
 	"boss_drowned_bellringer": {"id": "boss_drowned_bellringer", "name": "Утоплый Звонарь", "cell": Vector2i(2, 2), "hp": 100, "boss": true,
-		"moves": [{"type": "atk_dark", "val": 12, "light": -1, "label": "Волна проруби"}, {"type": "atk_ward", "val": 11, "ward": 12, "label": "Медная ряса"}, {"type": "bell_cataclysm", "val": 13, "light": -2, "mad": 20, "label": "ПОДВОДНЫЙ НАБАТ"}]},
+		"moves": [{"type": "atk_dark", "val": 12, "mad": 5, "label": "Волна проруби"}, {"type": "atk_ward", "val": 11, "ward": 12, "label": "Медная ряса"}, {"type": "bell_cataclysm", "val": 13, "mad": 20, "label": "ПОДВОДНЫЙ НАБАТ"}]},
 	"boss_black_icon_tsar": {"id": "boss_black_icon_tsar", "name": "Шестикрыл Доски", "cell": Vector2i(3, 2), "hp": 144, "boss": true,
-		"moves": [{"type": "atk_curse", "val": 13, "phobia": "phobia_mimic", "label": "Вписывание лика"}, {"type": "atk_dark", "val": 16, "light": -2, "label": "Затмение"}, {"type": "bell_cataclysm", "val": 18, "light": -1, "mad": 18, "label": "Глас шести крыл"}]}
+		"moves": [{"type": "atk_curse", "val": 13, "phobia": "phobia_mimic", "label": "Вписывание лика"}, {"type": "atk_dark", "val": 16, "mad": 10, "label": "Затмение"}, {"type": "bell_cataclysm", "val": 18, "mad": 18, "label": "Глас шести крыл"}]}
 }
 
 # Masters of each act: a run meets one of them. "aide" stands beside the boss.
@@ -694,17 +682,6 @@ const BOSS_LANDS := {
 	"boss_black_icon_tsar": {"short": "Шестикрыл", "name": "Шестикрыл Чёрной Доски", "desc": "Босс Акта III · Первообраз в чёрном киоте открыл все шесть очей."},
 	"boss_white_mother": {"short": "Метель-Матушка", "desc": "Босс Акта III · Два лица сменяют друг друга, и каждое бьёт того, кто на чужой стороне."},
 	"boss_first_painter": {"short": "Тот, Кто Писал", "desc": "Конец пути · Считает масти: повтор за ход делает его сильнее."}
-}
-
-# A sign over the whole pilgrimage: it gives something and takes something. The very first run has none.
-const OMENS := {
-	"long_night": {"name": "Долгая ночь", "desc": "свеча в начале боя на 1 слабее, серебра за победы в полтора раза больше"},
-	"red_moon": {"name": "Красная луна", "desc": "Сшитые карты сильнее на 3, у врагов +5% ОЗ"},
-	"thaw": {"name": "Гнилая оттепель", "desc": "победа лечит ещё 3 ОЗ, враги бьют на 1 сильнее"},
-	"relic_tide": {"name": "Явление окладов", "desc": "вы начали с талисманом, но макс. ОЗ меньше на 8"},
-	"mirror_frost": {"name": "Зеркальный мороз", "desc": "поход начался на Изнанке, и враги бьют там на 2 больнее вместо 3"},
-	"fair_year": {"name": "Ярмарочный год", "desc": "карты и талисманы дешевле на 30%, за победы на 20% меньше серебра"},
-	"marked_road": {"name": "Меченая тропа", "desc": "каждая третья победа ставит печать на случайную карту, у врагов +4% ОЗ"}
 }
 
 # Ordinary encounters by act
@@ -760,7 +737,7 @@ const EVENTS := [
 		"text": "Лёд здесь прозрачный. Под ним бледные звонари в старых рясах тянут одну верёвку, и колокол в глубине отвечает им светом вместо звона.",
 		"choices": [
 			{"label": "Взяться за верёвку (-12 ОЗ) · талисман", "fx": {"hp": -12, "oklad": true}},
-			{"label": "Опустить к ним свечу · Свеча в начале боя +1 до конца похода, но +16 Морока", "fx": {"base_light": 1, "madness": 16}},
+			{"label": "Опустить к ним свечу · +8 макс. ОЗ, но +16 Морока", "fx": {"max_hp": 8, "madness": 16}},
 			{"label": "Собрать вмёрзшие монеты · +28 серебра", "fx": {"silver": 28}}
 		]
 	},
@@ -782,7 +759,7 @@ const EVENTS := [
 		"text": "Вместо аналоя стоит ледяное зеркало в золочёном окладе. Ваше отражение держит свечу, которой у вас нет, и начинает говорить первым.",
 		"choices": [
 			{"label": "Отречься от него (-14 ОЗ) · Все карты колоды +1 к силе", "fx": {"hp": -14, "temper_all": 1}},
-			{"label": "Выкупить свечу (30 серебра) · Исцелить 14 ОЗ и свеча в начале боя +1 до конца похода", "cost": 30, "fx": {"heal": 14, "base_light": 1}},
+			{"label": "Выкупить свечу (30 серебра) · Исцелить 14 ОЗ и снять 30 Морока", "cost": 30, "fx": {"heal": 14, "madness": -30}},
 			{"label": "Дослушать до конца · Исцелить 10 ОЗ, но +20 Морока", "fx": {"heal": 10, "madness": 20}}
 		]
 	},
@@ -849,7 +826,7 @@ const EVENTS := [
 		"choices": [
 			{"label": "Дописать себя · Все карты колоды +2 к силе, но +30 Морока", "fx": {"temper_all": 2, "madness": 30}},
 			{"label": "Лечь на белую лавку · Исцелить 28 ОЗ", "fx": {"heal": 28}},
-			{"label": "Взять свечу · Свеча в начале боя +1 до конца похода и +6 макс. ОЗ", "fx": {"base_light": 1, "max_hp": 6}}
+			{"label": "Взять свечу · +8 макс. ОЗ и снять 20 Морока", "fx": {"max_hp": 8, "madness": -20}}
 		]
 	},
 	{
@@ -890,7 +867,7 @@ const EVENTS := [
 		"title": "Сорок лампад",
 		"text": "В брошенной моленной висят сорок лампад — по одной на каждую ночь без солнца. Горят только три, и масла хватит лишь на одно дело.",
 		"choices": [
-			{"label": "Затеплить от своей крови (-7 ОЗ) · Свеча в начале боя +1 до конца похода", "fx": {"hp": -7, "base_light": 1}},
+			{"label": "Затеплить от своей крови (-7 ОЗ) · Позолотить случайную карту", "fx": {"hp": -7, "seal": "gold"}},
 			{"label": "Слить масло · +28 серебра, но +12 Морока", "fx": {"silver": 28, "madness": 12}},
 			{"label": "Постоять в тепле · Снять 25 Морока", "fx": {"madness": -25}}
 		]
@@ -1000,7 +977,7 @@ const EVENTS := [
 		"title": "Вышка под звездой",
 		"text": "Над заброшенной вышкой горит одна звезда, такая яркая, что от лестницы падает тень. Сорок ночей её здесь не было.",
 		"choices": [
-			{"label": "Подняться и зажечь от неё свечу (-6 ОЗ) · Свеча в начале боя +1 до конца похода", "fx": {"hp": -6, "base_light": 1}},
+			{"label": "Подняться и зажечь от неё свечу (-6 ОЗ) · +8 макс. ОЗ", "fx": {"hp": -6, "max_hp": 8}},
 			{"label": "Поймать луч в оклад · Позолотить случайную карту, +10 Морока", "fx": {"seal": "gold", "madness": 10}},
 			{"label": "Уснуть под звездой · Исцелить 12 ОЗ", "fx": {"heal": 12}}
 		]
@@ -1033,7 +1010,7 @@ const EVENTS := [
 		"title": "Встречный огонёк",
 		"text": "Сквозь пургу вам навстречу идёт человек с чёрной свечой. Смахнул с бровей снег, и вы узнали себя. Он заслонил огонёк ладонью и спросил, далеко ли ещё до того места, где вы разошлись.",
 		"choices": [
-			{"label": "Поменяться свечами · талисман, но свеча в начале боя -1 до конца похода", "fx": {"oklad": true, "base_light": -1}},
+			{"label": "Поменяться свечами · талисман, но +20 Морока", "fx": {"oklad": true, "madness": 20}},
 			{"label": "Обняться · «Чёрное стекло» на случайную карту и Двойник в колоду", "fx": {"seal": "glass", "phobia": "phobia_mimic"}},
 			{"label": "Уступить дорогу · Исцелить 10 ОЗ", "fx": {"heal": 10}}
 		]

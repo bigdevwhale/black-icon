@@ -8,7 +8,8 @@ const MotionScript = preload("res://game/card_motion.gd")
 const SoundScript = preload("res://game/sound.gd")
 const StoryScript = preload("res://game/story.gd")
 const LoreScript := preload("res://game/lore.gd")
-const BATTLE_LESSONS := ["battle_play", "battle_end", "battle_candle", "battle_relic", "battle_iznanka"]
+const BATTLE_LESSONS := ["battle_play", "battle_end", "battle_iznanka", "battle_relic"]
+const CANDLE_AT := Vector2(101, 128)
 const STORY_WORDS_PER_SEC := 11.0
 # Where the painting and the name end on a card, as a share of its height
 const CARD_ART_END := 0.53
@@ -352,9 +353,6 @@ func save_state() -> void:
 		if Mastery.collect(meta, s):
 			queue_toast("Открыт новый дар путника. Выберите его перед следующим походом.")
 		_note_discoveries()
-		if s.screen == "reward" and String(s.reward.get("sealed", "")) != "":
-			queue_toast(String(s.reward.sealed))
-			s.reward.sealed = ""
 		if s.screen != "battle":
 			preview_flip = false
 			dragging_card = false
@@ -403,6 +401,7 @@ func start_new_run(force_tutorial := false) -> void:
 	var cls: Dictionary = DataScript.CLASSES[chosen_class_idx]
 	meta.runs = int(meta.get("runs", 0)) + 1
 	var tut_on: bool = force_tutorial or tutorial_wanted
+	eng.modernize_card(meta.get("echo", {}))
 	s = eng.create_run(cls.id, chosen_vow, meta.get("echo", {}), true, tut_on, Mastery.kit(Mastery.record(meta, cls.id)))
 	s.firstRun = int(meta.runs) == 1
 	s.deepOpen = int(meta.get("wins", 0)) > 0
@@ -412,11 +411,6 @@ func start_new_run(force_tutorial := false) -> void:
 	else:
 		eng.plan_bosses(s, meta.get("lastBosses", []))
 		meta.lastBosses = s.bosses
-		if not tut_on:
-			var signs: Array = DataScript.OMENS.keys().filter(func(id): return id != meta.get("lastOmen", ""))
-			s.unlocks = Discoveries.unlocked(meta)
-			eng.set_omen(s, signs[eng.rng.randi_range(0, signs.size() - 1)])
-			meta.lastOmen = s.omen
 	eng.roll_fate_choices(s)
 	Mastery.apply_gift(s, Mastery.record(meta, cls.id))
 	s.unlocks = Discoveries.unlocked(meta)
@@ -428,7 +422,7 @@ func start_new_run(force_tutorial := false) -> void:
 	selected_card_idx = -1
 	stitch_a = -1
 	stitch_b = -1
-	prev_candle_int = int(s.baseLight)
+	prev_candle_int = eng.flame_of(s)
 	candle_vis_level = float(prev_candle_int)
 	add_flame_gust(0.85)
 	snd.play("candle_up")
@@ -439,6 +433,7 @@ func resume_saved_run() -> void:
 	var sv: Dictionary = eng.load_json(run_path)
 	if not sv.is_empty():
 		s = sv
+		eng.modernize(s)
 		if not s.has("map"): # saved before the act had a map: lay one out from the current step
 			var at: String = s.screen
 			eng.roll_fate_choices(s)
@@ -450,7 +445,7 @@ func resume_saved_run() -> void:
 		story_reveal = 1.0
 		if String(s.get("screen", "")) == "battle" and not s.battle.is_empty():
 			motion.reset_hand(s.battle.hand, clock)
-			prev_candle_int = int(s.battle.candle)
+			prev_candle_int = eng.flame_of(s)
 			candle_vis_level = float(prev_candle_int)
 		snd.play("candle_up")
 
@@ -490,7 +485,7 @@ func _step_candle_physics(delta: float, cur_candle_int: int, wick_world: Vector2
 		var sway_x := sin(clock * 5.5 + float(p.seed) + float(p.age) * 4.0) * 14.0 + flame_lean * 16.0
 		p.pos = (p.pos as Vector2) + ((p.vel as Vector2) + Vector2(sway_x, 0.0)) * delta
 
-# The first meeting with an omen, a seam on the road or a law-changing oklad opens its page once, one per screen
+# The first meeting with a seam on the road or a law-changing oklad opens its page once, one per screen
 const LAW_OKLADS := ["hollow_needle", "two_faced_case", "stopped_pendulum", "blood_candle", "iron_tongue", "torn_purse", "rot_flame", "toothed_frame"]
 
 func _first_sight() -> void:
@@ -503,9 +498,6 @@ func _first_sight() -> void:
 	var seen: Dictionary = meta.get("tips", {})
 	var tip := ""
 	match scr:
-		"fate":
-			if s.get("omen", "") != "":
-				tip = "omen"
 		"reward":
 			if s.reward.get("oklad", {}).get("id", "") in LAW_OKLADS and not seen.has("law"):
 				tip = "law"
@@ -563,13 +555,12 @@ func _process(delta: float) -> void:
 	var cur_candle_int := 3
 	var is_boss_fight := false
 	if menu_mode == "" and scr == "battle" and not s.get("battle", {}).is_empty():
-		cur_candle_int = int(s.battle.candle)
+		cur_candle_int = eng.flame_of(s)
 		is_boss_fight = String(s.battle.get("kind", "")) == "boss"
 	elif menu_mode == "" and not s.is_empty():
-		cur_candle_int = int(s.get("baseLight", 3))
+		cur_candle_int = eng.flame_of(s)
 
-	var candle_pos := Vector2(101, 156)
-	var wick_world := candle_pos - Vector2(59.0, 56.0) + Vector2(89.5 / 180.0, 57.5 / 180.0) * Vector2(118.0, 118.0)
+	var wick_world := CANDLE_AT - Vector2(59.0, 56.0) + Vector2(89.5 / 180.0, 57.5 / 180.0) * Vector2(118.0, 118.0)
 	_step_candle_physics(delta, cur_candle_int, wick_world)
 
 	snd.update_scene_audio(menu_mode, scr, is_iz, is_boss_fight, cur_candle_int)
@@ -1322,7 +1313,7 @@ func _draw_pilgrim_screen() -> void:
 	var up := 1.0 if touch else 0.0 # larger words need more air, so the heading moves up
 	pen(font_title, Vector2(x, 62.0 - 14.0 * up), String(cls.name), HORIZONTAL_ALIGNMENT_LEFT, -1, 44, GOLD_BRIGHT)
 	pen(font_body, Vector2(x, 91.0 - 15.0 * up), String(intro.get("title", cls.sub)), HORIZONTAL_ALIGNMENT_LEFT, -1, 16, GOLD)
-	var stats := [["heart", "%d ОЗ" % int(cls.hp)], ["candle", "Свет %d/5" % int(cls.light)], ["mirror", "Морок %d" % int(cls.madness)]]
+	var stats := [["heart", "%d ОЗ" % int(cls.hp)], ["mirror", "Морок %d" % int(cls.madness)]]
 	for i in stats.size():
 		draw_symbol(stats[i][0], Vector2(x + 12.0 + i * 150.0, 118.0 - 16.0 * up), 11.0)
 		pen(font_title, Vector2(x + 32.0 + i * 150.0, 125.0 - 16.0 * up), stats[i][1], HORIZONTAL_ALIGNMENT_LEFT, -1, 21, TEXT_CREAM)
@@ -1365,7 +1356,7 @@ func _draw_pilgrim_screen() -> void:
 	draw_centered_text(font_title, Vector2(r_deck.get_center().x, 456.0), "Вся колода", 18, GOLD_BRIGHT if on_deck else TEXT_CREAM)
 	draw_centered_text(font_body, Vector2(r_deck.get_center().x, 477.0), "10 карт", 16, TEXT_MUTED)
 
-	var laws := ["Обычный поход", "враги крепче", "враги бьют больнее, каждый 3-й ход −1 Свет", "Как на уровне 2, плюс Фобия в колоде", "Как на уровне 3. У стражей и боссов щит, победы не лечат", "Как на уровне 4. Враги бьют сильнее, между актами вдвое меньше лечения"]
+	var laws := ["Обычный поход", "враги крепче", "враги бьют больнее, каждый 3-й ход +6 Морока", "Как на уровне 2, плюс Фобия в колоде", "Как на уровне 3. У стражей и боссов щит, победы не лечат", "Как на уровне 4. Враги бьют сильнее, между актами вдвое меньше лечения"]
 	if touch and int(meta.get("runs", 0)) > 0: # one step at a time: six small squares are too close for a finger
 		var less := Rect2(x, 525.0, 84.0, 54.0)
 		var next_vow := Rect2(x + w - 92.0, 525.0, 84.0, 54.0)
@@ -1383,7 +1374,7 @@ func _draw_pilgrim_screen() -> void:
 			if v == chosen_vow:
 				draw_rect(pr.grow(-5.0), Color(CRIMSON, 0.85))
 			draw_centered_text(font_title, pr.get_center() + Vector2(0, sit(19)), str(v), 19, GOLD_BRIGHT if v == chosen_vow else TEXT_CREAM)
-		pen(font_body, Vector2(x + 376.0, 543.0), ["обычный поход", "чуть труднее", "свеча тает", "и Фобия в колоде", "стражи со щитом", "меньше лечения"][chosen_vow], HORIZONTAL_ALIGNMENT_LEFT, -1, 16, TEXT_CREAM)
+		pen(font_body, Vector2(x + 376.0, 543.0), ["обычный поход", "чуть труднее", "Морок растёт", "и Фобия в колоде", "стражи со щитом", "меньше лечения"][chosen_vow], HORIZONTAL_ALIGNMENT_LEFT, -1, 16, TEXT_CREAM)
 		if chosen_vow > 0:
 			pen(font_body, Vector2(x, 575.0), laws[chosen_vow], HORIZONTAL_ALIGNMENT_LEFT, w, 16, TEXT_MUTED)
 	else:
@@ -1498,7 +1489,7 @@ func _event_look(ch: Dictionary) -> Dictionary:
 	var fx: Dictionary = ch.fx
 	if fx.has("chance"):
 		return {"label": "%d%%" % int(fx.chance)}
-	for pair in [["temper_all", "sword"], ["lantern", "candle"], ["go_stitch", "thread"], ["echo", "thread"], ["oklad", "oklad"], ["seal", "oklad"], ["add_card", "deck"], ["purge_phobia", "eye"], ["base_light", "candle"], ["max_hp", "heart"], ["silver", "silver"], ["heal", "heart"], ["madness", "mirror"]]:
+	for pair in [["temper_all", "sword"], ["lantern", "candle"], ["go_stitch", "thread"], ["echo", "thread"], ["oklad", "oklad"], ["seal", "oklad"], ["add_card", "deck"], ["purge_phobia", "eye"], ["max_hp", "heart"], ["silver", "silver"], ["heal", "heart"], ["madness", "mirror"]]:
 		if fx.has(pair[0]):
 			return {"icon": pair[1]}
 	return {}
@@ -1513,7 +1504,7 @@ func _vow_text(v: int) -> String:
 		parts.append("удары врагов +%d" % atk if last == atk else "удары от +%d до +%d" % [atk, last])
 	parts.append("Морок +%d" % (v * 4))
 	if v >= 2:
-		parts.append("каждый 3-й ход −1 Свет")
+		parts.append("каждый 3-й ход +6 Морока")
 		parts.append("серебра 30")
 	if v >= 3:
 		parts.append("Фобия в колоде")
@@ -1658,15 +1649,12 @@ func _foe_face(id: String) -> Array:
 	var atlas := _foe_atlas(int(foe.get("sheet", 1)))
 	return [atlas[0], atlas_cell_rect(atlas[0], atlas[1], atlas[2], foe.cell.x, foe.cell.y, 0.04)]
 
-func _is_combo(from: Dictionary, to: Dictionary) -> bool:
-	return String(from.get("tag", "")) != "" and String(from.get("tag", "")) == String(to.get("comboTag", ""))
-
-# A dotted trail between two map stops; the scarlet one joins matching signs
-func _draw_trail(a: Vector2, b: Vector2, state: String, combo: bool) -> void:
+# A dotted trail between two map stops
+func _draw_trail(a: Vector2, b: Vector2, state: String) -> void:
 	var dir := (b - a).normalized()
 	a += dir * 42.0
 	b -= dir * (42.0 if b.x < size.x * 0.5 + 300.0 else 74.0)
-	var col := Color("9a1f18") if combo else Color("3a2a1c")
+	var col := Color("3a2a1c")
 	if state == "walked":
 		draw_line(a, b, Color("5a120e"), 5.0, true)
 		return
@@ -1674,15 +1662,6 @@ func _draw_trail(a: Vector2, b: Vector2, state: String, combo: bool) -> void:
 	var n := int(a.distance_to(b) / 9.0)
 	for i in n + 1:
 		draw_circle(a.lerp(b, float(i) / maxi(1, n)), 3.4 if state == "open" else 2.3, col)
-	if combo:
-		draw_centered_text(font_title, (a + b) * 0.5 + Vector2(0, 7), "✦", 22, CRIMSON_BRIGHT)
-
-const ACT_ROADS := [
-	"Тропа видна до самого босса. Алый путь ✦ даёт дар",
-	"Два берега до самой переправы: верхний спокойнее, нижний опаснее и богаче",
-	"Залы сходятся к вратам: там бой со стражем или исповедь",
-	"За иконой всего три шага. Выбирайте каждый"
-]
 
 func _draw_fate_map() -> void:
 	_draw_floating_hud(true)
@@ -1690,18 +1669,16 @@ func _draw_fate_map() -> void:
 	var cx := size.x * 0.5
 	draw_centered_text(font_title, Vector2(cx, 96.0), String(act_titles.get(int(s.act), "")), 28, GOLD_BRIGHT)
 	var steps := eng.map_steps(s)
-	var note := "Последняя схватка акта" if int(s.step) >= steps else String(ACT_ROADS[clampi(int(s.act), 1, 4) - 1])
-	if String(s.get("omen", "")) != "" and (int(s.act) == 1 or int(s.step) > 0): # a new road is explained first
-		var omen: Dictionary = DataScript.OMENS[s.omen]
-		note = "Знамение «%s»: %s" % [omen.name, omen.desc]
-	draw_fit_text(font_body, Vector2(cx, 122.0), note, 16, 930.0 if touch else 800.0, TEXT_CREAM)
+	var left := steps - int(s.step)
+	var goal := String(eng.boss_land(s).short)
+	var note := ("Цель: победить босса «%s». Шагов до него: %d" % [goal, left]) if left > 0 else "Победите босса, чтобы пройти акт: %s" % goal
+	draw_fit_text(font_body, Vector2(cx, 122.0), note, 18, 930.0 if touch else 800.0, TEXT_CREAM)
 
 	var choices: Array = s.landChoices
 	var sel_idx := clampi(int(s.get("selectedLand", 0)), 0, maxi(0, choices.size() - 1))
 	var step_now := int(s.step)
 	var trail: Array = s.get("trail", [])
 	var rows: Array = s.get("map", [])
-	var prev_belt: Dictionary = s.pathBelt.back() if s.pathBelt.size() > 0 else {}
 	var open := {}
 	for i in choices.size():
 		open[int(choices[i].get("lane", 1))] = i
@@ -1711,12 +1688,10 @@ func _draw_fate_map() -> void:
 		for lane in 3:
 			if rows[step][lane].is_empty():
 				continue
-			var from := eng.land_tpl(rows[step][lane].id)
 			var here := _map_spot(step, lane)
 			var nexts: Array = rows[step][lane].next if step < steps - 1 else [1]
 			var been: bool = step < trail.size() and int(trail[step]) == lane
 			for nl in nexts:
-				var last: bool = step == steps - 1
 				var state := "far"
 				if been and step + 1 < trail.size() and int(trail[step + 1]) == int(nl):
 					state = "walked"
@@ -1725,7 +1700,7 @@ func _draw_fate_map() -> void:
 				elif step < step_now:
 					state = "past"
 				if state != "past":
-					_draw_trail(here, _map_spot(step + 1, int(nl)), state, not last and state != "walked" and _is_combo(from, eng.land_tpl(rows[step + 1][int(nl)].id)))
+					_draw_trail(here, _map_spot(step + 1, int(nl)), state)
 
 	# Lands that can still be reached from here stay bright, the rest fade
 	var within := rows.map(func(_r): return [])
@@ -1739,7 +1714,6 @@ func _draw_fate_map() -> void:
 	var shown: Dictionary = choices[sel_idx].duplicate() if not choices.is_empty() else {}
 	if shown.has("lane"):
 		shown.foes = eng.land_foes(s, step_now, int(shown.lane))
-	var shown_open := true
 	for step in rows.size():
 		for lane in 3:
 			if rows[step][lane].is_empty():
@@ -1753,12 +1727,11 @@ func _draw_fate_map() -> void:
 			land.foes = foes
 			if hov:
 				shown = land
-				shown_open = reach
 			var sel: bool = reach and int(open[lane]) == sel_idx
 			var faded: bool = not been and not within[step].has(lane)
 			var r := 40.0 if sel or (reach and hov) else (37.0 if reach else 32.0)
 			if reach:
-				draw_aureole(c, r + 12.0, Color(CRIMSON_BRIGHT if _is_combo(prev_belt, land) else GOLD_BRIGHT, 0.75 if sel else 0.35 + 0.2 * sin(clock * 3.0)), clock * 0.1)
+				draw_aureole(c, r + 12.0, Color(GOLD_BRIGHT, 0.75 if sel else 0.35 + 0.2 * sin(clock * 3.0)), clock * 0.1)
 			var art := _foe_face(foes[0]) if not foes.is_empty() else _land_art(land)
 			draw_circle(c, r + 3.0, Color("1a120c"))
 			draw_circle_painting(art[0], art[1], c, r, GOLD_BRIGHT if reach or hov else GOLD_DIM)
@@ -1771,10 +1744,6 @@ func _draw_fate_map() -> void:
 				draw_circle_painting(mate[0], mate[1], at, 15.0, GOLD_BRIGHT if reach or hov else GOLD_DIM)
 				if faded or been:
 					draw_circle(at, 15.0, Color(0.06, 0.04, 0.03, 0.6))
-			var sign_at := c + Vector2(r * 0.76, -r * 0.70)
-			draw_circle(sign_at, 12.0, Color("1d140d"))
-			draw_arc(sign_at, 12.0, 0, TAU, 24, GOLD_DIM if faded else GOLD, 1.4, true)
-			draw_symbol("thread" if land.tag == "blood" else ("eye" if land.tag == "dark" else "candle"), sign_at, 7.5)
 			var ink := Color("1a110a")
 			if reach:
 				var tag_r := Rect2(c.x - 58.0, c.y + r + 3.0, 116.0, 24.0)
@@ -1791,7 +1760,6 @@ func _draw_fate_map() -> void:
 	var b_hov := register_btn("select_land" if at_boss else "map_peek", Rect2(bc - Vector2(72, 72), Vector2(144, 180)), 0 if at_boss else -1)
 	if b_hov:
 		shown = boss
-		shown_open = at_boss
 	draw_aureole(bc, 88.0, Color(CRIMSON_BRIGHT, 0.75 if at_boss else 0.4), -clock * 0.06)
 	draw_circle(bc, 70.0, Color("1a120c"))
 	var b_art := _land_art(boss)
@@ -1811,7 +1779,6 @@ func _draw_fate_map() -> void:
 		return
 	if s.get("tutorial", false) and String(s.get("tutStep", "")) == "fate_intro":
 		shown = {} # the lesson takes this place
-	var combo := shown_open and _is_combo(prev_belt, shown)
 	var panel := Rect2(cx - 460.0, 534.0, 920.0, 96.0) if touch else Rect2(cx - 420.0, 550.0, 840.0, 78.0)
 	if not shown.is_empty():
 		draw_board(panel)
@@ -1819,11 +1786,8 @@ func _draw_fate_map() -> void:
 		var about := eng.land_description(s, entry)
 		if not shown.get("foes", []).is_empty(): # who waits matters more than how the place looks
 			about = "%s. %s" % [eng.foe_names(shown.foes), tell(about).substr(maxi(0, tell(about).find("Reward" if lang == "en" else "Награда")))]
-		var has_combo := entry.has("comboText")
-		var desc_r := Rect2(panel.position + Vector2(22.0 if touch else 18.0, 8.0 if touch else 7.0), Vector2(panel.size.x - (44.0 if touch else 36.0), (50.0 if touch else 42.0) if has_combo else panel.size.y - (16.0 if touch else 14.0)))
+		var desc_r := Rect2(panel.position + Vector2(22.0 if touch else 18.0, 8.0 if touch else 7.0), Vector2(panel.size.x - (44.0 if touch else 36.0), panel.size.y - (16.0 if touch else 14.0)))
 		draw_wrapped_centered(font_body, desc_r, String(shown.name) + " · " + about, 17, TEXT_CREAM, 20.0)
-		if has_combo:
-			draw_fit_text(font_body, Vector2(cx, panel.end.y - (14.0 if touch else 12.0)), "✦ " + String(entry.comboText), 15 if touch else 16, panel.size.x - 44.0, Color("ffb3a6") if combo else TEXT_MUTED)
 	var go_r := Rect2(cx - 190.0, 640.0, 380.0, 54.0) if touch else Rect2(cx - 175.0, 638.0, 350.0, 52.0)
 	draw_clasp_button(go_r, "Ступить · " + String(choices[sel_idx].name), true, true, register_btn("enter_land", go_r, sel_idx), 20 if String(choices[sel_idx].name).length() < 20 else 17)
 
@@ -2008,7 +1972,7 @@ func _slot_centers(b: Dictionary) -> Array[Vector2]:
 
 # The guided run introduces side controls one battle at a time.
 func _lesson_stage() -> int:
-	return int(s.get("tutSeen", {}).get("lessons", 4)) if s.get("tutorial", false) else 4
+	return int(s.get("tutSeen", {}).get("lessons", 3)) if s.get("tutorial", false) else 3
 
 func _draw_deed(r: Rect2, title: String, effect: String, icon: String, primary: bool, can: bool, hov: bool) -> void:
 	draw_clasp_button(r, "", primary, can, hov, 16)
@@ -2038,29 +2002,46 @@ func _combat_sides(b: Dictionary, idx: int) -> String:
 	var hint := ""
 	var stage := _lesson_stage()
 	var x := size.x - 101
-	var c := Vector2(101, 156)
-	if _term_zone("candle", Rect2(14, 62, 174, 168)):
-		hint = _term_hint("candle")
-	draw_living_candle_prop(c, candle_vis_level, int(b.candle), flame_lean, clock, iznanka_blend, candle_particles)
-	draw_centered_text(font_title, Vector2(c.x, 223), "Свет  %d / 5" % int(b.candle), 21, GOLD_BRIGHT)
+	var c := CANDLE_AT
+	var iz := eng.is_iznanka(s)
+	var used := bool(b.candleUsed)
+
+	# The one meter of the fight: the candle burns down as the Morok grows, and at the notch the hand turns over
+	for zone in [["madness", Rect2(14, 62, 174, 146)], ["sides", Rect2(14, 209, 174, 24)]]:
+		if _term_zone(zone[0], zone[1]):
+			hint = _term_hint(zone[0])
+	draw_living_candle_prop(c, candle_vis_level, eng.flame_of(s), flame_lean, clock, iznanka_blend, candle_particles)
+	var col := Color("ffa2af") if iz else FROST
+	draw_fit_text(font_title, Vector2(c.x, 199), ("Изнанка · Морок %d" if iz else "Лик · Морок %d") % int(s.madness), 19, 180.0, col)
+	var bar := Rect2(18, 204, 166, 9)
+	draw_rect(bar.grow(1.5), Color("120c09"))
+	draw_rect(Rect2(bar.position, Vector2(bar.size.x * 0.5, bar.size.y)), Color("26343b"))
+	draw_rect(Rect2(bar.get_center().x, bar.position.y, bar.size.x * 0.5, bar.size.y), Color("431714"))
+	draw_rect(Rect2(bar.position, Vector2(bar.size.x * clampf(float(s.madness) / 100.0, 0.0, 1.0), bar.size.y)), CRIMSON_BRIGHT if iz else Color("6fa3bb"))
+	gem(bar.get_center(), 6, GOLD_BRIGHT)
+	var threshold := "До переворота: %d" % (50 - int(s.madness))
+	if iz:
+		threshold = "Припадок в конце хода!" if int(s.madness) + EngineScript.IZ_PULL >= 100 else "До припадка: %d" % (100 - int(s.madness))
+	draw_fit_text(font_body, Vector2(c.x, 230), threshold, 16, 180.0, col)
+
 	var deed_h := 62.0 if touch else 38.0
-	var deed_y := 326.0 if touch else 280.0 # a wide gap: the lower ones cost health and light
-	var snuff := Rect2(14, 236, 174, deed_h)
-	var blood := Rect2(14, deed_y, 174, deed_h)
-	var cool := int(b.turn) <= int(b.get("snuffUntil", 0))
-	var can := eng.can_snuff(s)
-	var over := stage >= 2 and register_btn("snuff_candle", snuff)
+	var deed := Rect2(14, 238, 174, deed_h)
+	var over := false
 	if stage >= 2:
-		_draw_deed(snuff, "Фитиль тлеет" if cool else "Притушить", "", "will", false, can and not preview_flip, over)
+		var id := "kindle_blood" if iz else "snuff_candle"
+		over = register_btn(id, deed)
+		_draw_deed(deed, ("Зажечь" if touch else "Зажечь: −3 ОЗ") if iz else ("Притушить" if touch else "Притушить: +1"), ("" if not touch else ("−3 ОЗ" if iz else "+1 энергии")), "heart" if iz else "will", false, not preview_flip and (eng.can_kindle(s) if iz else eng.can_snuff(s)), over)
 	if over:
-		hint = "Перенесите 1 энергию со следующего хода на этот. Цена — 2 Света и +15 Морока. Повторить можно через ход."
-		if not can:
-			hint = "Свеча уже использована." if b.candleUsed else ("Дайте фитилю отдохнуть один ход." if cool else "Нужно потратить 2 Света.")
-	over = stage >= 2 and register_btn("kindle_blood", blood)
-	if stage >= 2:
-		_draw_deed(blood, "Зажечь кровью", "", "heart", false, not preview_flip and not b.candleUsed and int(s.hp) > 3, over)
+		hint = "Зажечь свечу кровью: −%d ОЗ и −%d Морока." % [EngineScript.KINDLE_HURT, EngineScript.KINDLE_MOROK] if iz else "Притушить свечу: +1 энергии сейчас, но +%d Морока. На 50 карты перевернутся." % EngineScript.SNUFF_MOROK
+		if used:
+			hint = "Свеча уже использована в этот ход."
+	var flip := Rect2(14, 326.0 if touch else 284.0, 174, deed_h)
+	var show_flip := stage >= 2 or iz or preview_flip
+	over = show_flip and register_btn("toggle_flip", flip)
+	if show_flip:
+		_draw_deed(flip, say("Вернуться [F]" if preview_flip else "Подсмотреть [F]"), "", "eye", preview_flip, true, over)
 	if over:
-		hint = "Отдать 3 ОЗ за 2 Света и снять 14 Морока. При 4–5 Света освещённые враги бьют на 2 слабее."
+		hint = "Осмотр другой стороны руки. Для розыгрыша вернитесь клавишей F или Esc."
 
 	var cls := EngineScript.kit_class(s.classId, int(s.get("kit", 0)))
 	var base := size.y - 241
@@ -2082,63 +2063,47 @@ func _combat_sides(b: Dictionary, idx: int) -> String:
 	if over:
 		hint = cls.relic_desc
 
-	var iz := eng.is_iznanka(s)
-	var bowl := Vector2(x, 132)
-	for zone in [["madness", Rect2(x - 87, 72, 174, 135)], ["sides", Rect2(x - 87, 208, 174, 22)]]:
-		if _term_zone(zone[0], zone[1]):
-			hint = _term_hint(zone[0])
-	draw_texture_rect(tex_prop_bowl, Rect2(bowl - Vector2(52, 52), Vector2(104, 104)), false, Color("ff9ba7") if iz else Color.WHITE)
-	var col := Color("ffa2af") if iz else FROST
-	draw_arc(bowl, 48, -PI * 0.5, -PI * 0.5 + TAU * float(s.madness) / 100, 48, col, 3, true)
-	draw_centered_text(font_title, Vector2(x, 202), "Морок  %d" % int(s.madness), 21, col)
-	gem(bowl + Vector2(0, 48), 4, col) # half of the ring: here the hand turns over
-	var threshold := "Переворот при 50"
-	if iz:
-		threshold = "Припадок в конце хода!" if int(s.madness) + EngineScript.IZ_PULL >= 100 else "Удары +%d · Морок +%d" % [eng.iz_toll(s), EngineScript.IZ_PULL]
-	elif int(s.madness) >= 35:
-		threshold = "До переворота %d" % (50 - int(s.madness))
-	draw_fit_text(font_body, Vector2(x, 224), threshold, 16, 176.0, col)
-	var flip := Rect2(x - 87, 236, 174, deed_h)
-	var show_flip := stage >= 3 or iz or preview_flip
-	over = show_flip and register_btn("toggle_flip", flip)
-	if show_flip:
-		_draw_deed(flip, say("Вернуться [F]" if preview_flip else "Подсмотреть [F]"), "", "eye", preview_flip, true, over)
-	if over:
-		hint = "Осмотр другой стороны руки. Для розыгрыша вернитесь клавишей F или Esc."
-	var bell := Rect2(x - 87, deed_y, 174, deed_h)
-	over = stage >= 4 and register_btn("ring_bell", bell)
-	if stage >= 4:
-		_draw_deed(bell, "Серебро ×2" if b.bellWager else "Ставка", "", "bell", false, not b.bellWager and not preview_flip, over)
-	if over:
-		hint = "−1 Света. Врагам +22% ОЗ и +2 урона. За победу получите двойное серебро и печать."
+	# What the fight is for
+	draw_trim_divider(Vector2(x, 82), 132, GOLD_DIM)
+	draw_centered_text(font_title, Vector2(x, 112), "Цель боя", 19, GOLD_BRIGHT)
+	draw_wrapped_centered(font_body, Rect2(x - 90, 118, 180, 66), ("Победите босса и его слуг. Осталось: %d" if b.kind == "boss" else "Победите всех врагов. Осталось: %d") % eng.living_slots(b).size(), 16, TEXT_CREAM, 20.0)
 	var seal := Vector2(x, size.y - 96)
 	draw_wax_seal(seal, 54, "Конец", "хода", not preview_flip and replay.is_empty(), register_btn("end_turn", Rect2(seal - Vector2(55, 55), Vector2(110, 110))))
 	draw_centered_text(font_body, seal + Vector2(0, 76), "Пробел", 16, TEXT_MUTED)
 
 	if not replay.is_empty():
-		var ry := size.y - 259
+		var ry := size.y - 285
 		draw_trim_divider(Vector2(x, ry - 32), 132, GOLD_DIM)
 		draw_centered_text(font_title, Vector2(x, ry), "Ход врагов", 21, Color("ff9484"))
 		draw_fit_text(font_body, Vector2(x, ry + 30), "Щелчок или Пробел", 16, 176.0, TEXT_CREAM)
 		draw_centered_text(font_body, Vector2(x, ry + 51), "— пропустить", 16, TEXT_CREAM)
 		return ""
 	var after: bool = idx >= 0 and prediction.ok and not preview_flip
-	var hidden := bool(prediction.hidden)
-	var py := size.y - 259
-	if _term_zone("forecast", Rect2(x - 87, py - 22, 174, 112)):
+	var py := size.y - 299
+	if _term_zone("forecast", Rect2(x - 87, py - 22, 174, 146)):
 		hint = _term_hint("forecast")
 	draw_trim_divider(Vector2(x, py - 32), 132, GOLD_DIM)
 	draw_centered_text(font_title, Vector2(x, py), "С этой картой" if after else "Ответ врагов", 19, GOLD_BRIGHT)
-	draw_centered_text(font_body, Vector2(x, py + 28), "Урон скрыт" if hidden else "Удар  %d" % int(prediction.incoming), 17, TEXT_CREAM)
 	var hp := int(prediction.hp)
-	var tint := FROST if hidden else (Color("ff9484") if hp < int(s.hp) else Color("bde3ad"))
-	draw_centered_text(font_title, Vector2(x, py + 60), "ОЗ  ?" if hidden else "ОЗ  %d → %d" % [int(s.hp), hp], 21, tint)
-	if int(prediction.get("heart", 0)) > 0: # Ward that is not on the counter yet, so the sum would look wrong
-		var gain := "+%d щита" % int(prediction.heart)
-		draw_symbol("beeswax_heart", Vector2(x - 66 if touch else x - 55, py + (81 if touch else 78)), 10)
-		draw_centered_text(font_body, Vector2(x + 10, py + (88 if touch else 83)), gain, 16, FROST)
-		if hint == _term_hint("forecast"):
-			hint = "Восковое сердце: в конце хода каждая единица энергии даст +%d щита, сейчас это %s." % [EngineScript.HEART_WARD, gain]
+	var gap := int(prediction.incoming) - int(prediction.ward)
+	draw_symbol("sword", Vector2(x - 62, py + 22), 9)
+	draw_centered_text(font_body, Vector2(x + 8, py + 28), "Удар  %d" % int(prediction.incoming), 17, TEXT_CREAM)
+	draw_symbol("ward", Vector2(x - 62, py + 46), 9)
+	draw_centered_text(font_body, Vector2(x + 8, py + 52), "Щит  %d" % int(prediction.ward), 17, FROST)
+	var safe := hp >= int(s.hp)
+	draw_centered_text(font_title, Vector2(x, py + 82), "ОЗ  %d → %d" % [int(s.hp), hp], 21, Color("bde3ad") if safe else Color("ff9484"))
+	var verdict := "Удар закрыт щитом"
+	if prediction.get("won", false):
+		verdict = "Победа!"
+	elif hp <= 0:
+		verdict = "Вы погибнете!"
+	elif gap > 0:
+		verdict = "Не хватает %d щита" % gap
+	elif int(prediction.incoming) == 0:
+		verdict = "Удара не будет"
+	draw_fit_text(font_body, Vector2(x, py + 106), verdict, 17, 176.0, Color("bde3ad") if gap <= 0 and hp > 0 else Color("ff9484"))
+	if int(prediction.get("heart", 0)) > 0 and hint == _term_hint("forecast"): # Ward that is not on the counter yet
+		hint = "Восковое сердце: в конце хода каждая единица энергии даст +%d щита, сейчас это %s." % [EngineScript.HEART_WARD, "+%d щита" % int(prediction.heart)]
 	return hint
 
 const PLAY_ROOM := 192.0 # the right end of the board, kept for the button that plays the chosen card
@@ -2198,7 +2163,7 @@ func _draw_battle_stage() -> void:
 	var key := "%d:%d" % [probe, target_enemy_slot]
 	if not replay.is_empty():
 		prediction_key = ""
-		prediction = {"ok": false, "msg": "", "hidden": false, "incoming": 0, "heart": 0, "hp": int(s.hp), "foes": {}}
+		prediction = {"ok": false, "msg": "", "incoming": 0, "heart": 0, "ward": 0, "hp": int(s.hp), "foes": {}}
 	elif prediction_key != key:
 		prediction_key = key
 		prediction = eng.forecast(s, probe, target_enemy_slot)
@@ -2245,7 +2210,6 @@ func _draw_battle_stage() -> void:
 	for idx in alive:
 		var foe: Dictionary = b.zones[idx]
 		var sc: Vector2 = slot_centers[idx]
-		var zlight := eng.get_zone_lighting(int(b.candle), idx)
 		var look := _foe_look(foe, sc)
 		var arch: Rect2 = look.rect
 		var striking := idx == _striker()
@@ -2272,20 +2236,14 @@ func _draw_battle_stage() -> void:
 			trait_hint = enemy_rule
 		if foe.threaded:
 			linked.append(sc + Vector2(0, 3))
-		if zlight == "lit" and not big:
-			draw_aureole(sc, 103, Color("f0be6255"), clock * 0.08)
 		if target and not big:
 			draw_aureole(sc, 109, Color("f3bb6fa0"), clock * 0.13)
-		var tint := Color("adc3dc") if zlight == "dark" else Color.WHITE
 		var edge := CRIMSON_BRIGHT if target and selected_card_idx >= 0 else (GOLD_BRIGHT if target or over else GOLD_DIM)
 		if striking:
 			edge = CRIMSON_BRIGHT
-		draw_arched_painting(look.tex, look.src, arch, tint, CRIMSON_BRIGHT if big and foe.phase2 else edge, look.bend)
+		draw_arched_painting(look.tex, look.src, arch, Color.WHITE, CRIMSON_BRIGHT if big and foe.phase2 else edge, look.bend)
 		if big and foe.phase2:
 			_draw_cracks(arch)
-		var light_name := ("Во тьме  +%d" % eng.dark_attack(s) if eng.dark_attack(s) > 0 else "Во тьме") if zlight == "dark" else ("Полумрак" if zlight == "dusk" else ("На свету  −2" if int(b.candle) >= 4 else "На свету"))
-		if zlight != "dusk": # half-light changes nothing, so it is not announced
-			draw_intent_scroll(Rect2(sc.x - 83, 64, 166, 31), light_name, "candle" if zlight == "lit" else "", "", zlight == "dark", 16)
 		if target and alive.size() > 1:
 			gem(Vector2(sc.x - 88, 79), 7, CRIMSON_BRIGHT)
 		var hp_rect := Rect2(sc.x - (172 if big else 119), 239, 344 if big else 238, 35)
@@ -2310,37 +2268,26 @@ func _draw_battle_stage() -> void:
 		var name := "%s  %d/%d" % [foe.name, int(foe.hp), int(foe.maxHp)]
 		draw_on_plate(font_title, hp_rect, name, 20 if big else 18, TEXT_CREAM)
 		var intent: Dictionary = replay.done[idx] if replay.get("done", {}).has(idx) else eng.enemy_intent(s, idx)
-		if not replay.is_empty() and replay.done.has(idx): # the blow has been struck, nothing is hidden any more
-			intent = intent.merged({"shrouded": false, "label": intent.name}, true)
 		var ir := Rect2(sc.x - 131, 275, 262, 38)
 		var effects: Array[String] = []
-		if intent.shrouded:
-			draw_intent_scroll(ir, "Действие скрыто", "", "", true, 16)
-			if not b.peekUsed and replay.is_empty():
-				var peek := Rect2(sc.x - 92, 310, 184, 38) if touch else Rect2(sc.x - 68, 314, 136, 31)
-				draw_clasp_button(peek, "Светить", true, not preview_flip, register_btn("peek_foe", peek, idx), 16, "candle")
-		else:
-			var ic := "sword" if intent.dmg > 0 else ("ward" if intent.ward > 0 else "mirror")
-			var val := maxi(int(intent.dmg), int(intent.ward) if intent.dmg == 0 else 0)
-			draw_intent_scroll(ir, intent.label, ic, str(val) if val else "", false, 16 if String(intent.label).length() > 16 else 18)
-			if intent.ward > 0 and intent.dmg > 0:
-				effects.append("+%d щита" % int(intent.ward))
-			if intent.mad:
-				effects.append("%+d Морока" % int(intent.mad))
-			if intent.light:
-				effects.append("%+d Свет" % int(intent.light))
-			if intent.phobia:
-				effects.append("+Фобия")
-			if not effects.is_empty():
-				draw_fit_text(font_body, Vector2(sc.x, 332), "  ·  ".join(effects), 17, 264.0, GOLD_BRIGHT)
+		var ic := "sword" if intent.dmg > 0 else ("ward" if intent.ward > 0 else "mirror")
+		var val := maxi(int(intent.dmg), int(intent.ward) if intent.dmg == 0 else 0)
+		draw_intent_scroll(ir, intent.label, ic, str(val) if val else "", false, 16 if String(intent.label).length() > 16 else 18)
+		if intent.ward > 0 and intent.dmg > 0:
+			effects.append("+%d щита" % int(intent.ward))
+		if intent.mad:
+			effects.append("%+d Морока" % int(intent.mad))
+		if intent.phobia:
+			effects.append("+Фобия")
+		if not effects.is_empty():
+			draw_fit_text(font_body, Vector2(sc.x, 332), "  ·  ".join(effects), 17, 264.0, GOLD_BRIGHT)
 		var status := []
 		for field in ["ward", "blight", "burn", "threaded", "daze"]:
 			if foe[field]:
 				status.append({"ic": "thread" if field == "threaded" else field, "val": str(int(foe[field]))})
 		for n in status.size():
-			var under_peek: bool = touch and intent.shrouded and not b.peekUsed
-			var chip := Vector2(minf(64.0, 256.0 / status.size()), 26 if under_peek else 32) if touch else Vector2(50, 24)
-			var pos := Vector2(sc.x + (n - (status.size() - 1) * 0.5) * (chip.x + 2.0), 361 if under_peek else 357)
+			var chip := Vector2(minf(64.0, 256.0 / status.size()), 32) if touch else Vector2(50, 24)
+			var pos := Vector2(sc.x + (n - (status.size() - 1) * 0.5) * (chip.x + 2.0), 357)
 			var plate := Rect2(pos - chip * 0.5, chip)
 			draw_texture_rect(tex_stat_plate, plate, false)
 			draw_symbol(status[n].ic, pos - Vector2(chip.x * 0.22, 0), 10 if touch else 8)
@@ -2652,8 +2599,6 @@ func _draw_tutorial_callout() -> void:
 	var words := String(info.get("text", ""))
 	if step_id == "battle_relic":
 		words = EngineScript.kit_class(s.classId, int(s.get("kit", 0))).relic_desc
-	if step_id == "battle_candle" and eng.dark_attack(s) == 0:
-		words = "При 4–5 Света освещённые враги бьют на 2 слабее. В темноте они скрывают ход, но урона Шептунье не прибавляют."
 	var words_y := title_y + 24.0
 	draw_story_text(font_body, r.position + Vector2(22, words_y), tw, words, 16, 20.0, 1.0, TEXT_CREAM, r.size.y - words_y - (67.0 if tall else 12.0))
 	var next := Rect2(r.end.x - 166.0, r.get_center().y - 42.0, 150.0, 41.0)
@@ -2682,10 +2627,9 @@ func _foes_rect() -> Rect2:
 func _lesson_spots(step_id: String) -> Array[Rect2]:
 	match step_id:
 		"battle_play": return [Rect2(190.0, size.y - 264.0, size.x - 380.0, 260.0), _foes_rect()]
-		"battle_end": return [Rect2(size.x - 194.0, size.y - 290.0, 188.0, 284.0)]
-		"battle_candle": return [Rect2(6.0, 60.0, 190.0, 336.0 if touch else 266.0)]
+		"battle_end": return [Rect2(size.x - 194.0, size.y - 336.0, 188.0, 330.0)]
 		"battle_relic": return [Rect2(6.0, size.y - 71.0, 190.0, 62.0)]
-		"battle_iznanka": return [Rect2(size.x - 196.0, 66.0, 190.0, 240.0 if touch else 221.0)]
+		"battle_iznanka": return [Rect2(6.0, 60.0, 190.0, 336.0 if touch else 268.0)]
 		"stitch_intro": return [Rect2(28.0, 112.0, 764.0, 470.0) if touch else Rect2(32.0, 112.0, 734.0, 444.0)]
 	var tags: Array[Rect2] = []
 	for land in s.landChoices:
@@ -2703,11 +2647,11 @@ func _advance_tutorial(expected_prefix := "") -> void:
 			s.tutStep = ""
 		"battle_play":
 			s.tutStep = "battle_end"
-		"battle_candle":
-			s.tutStep = "battle_relic"
-		"battle_end", "battle_relic":
+		"battle_end":
 			s.tutStep = "" # the next lesson waits for the next battle
 		"battle_iznanka":
+			s.tutStep = "battle_relic"
+		"battle_relic":
 			s.tutStep = ""
 			meta.done_tutorial = true
 			tutorial_wanted = false
@@ -2751,7 +2695,7 @@ func _draw_stitch_workshop() -> void:
 	var acx := alt_r.get_center().x
 
 	if stitch_a >= 0 and stitch_b >= 0 and stitch_a != stitch_b and stitch_a < s.deck.size() and stitch_b < s.deck.size():
-		var preview := eng.stitch_cards(s.deck[stitch_a], s.deck[stitch_b], String(s.get("stitchBonusSeal", "")), s.classId == "stitcher", true)
+		var preview := eng.stitch_cards(s.deck[stitch_a], s.deck[stitch_b], "", s.classId == "stitcher", true)
 		draw_fit_text(font_title, Vector2(acx, 158.0), "Бонус · " + String(preview.knot.name), 23, alt_r.size.x - 40.0, Color("ffa69e"))
 		draw_fit_text(font_body, Vector2(acx, 181.0), String(preview.knot.desc), 16, alt_r.size.x - 40.0, TEXT_CREAM)
 
@@ -2960,7 +2904,7 @@ func _draw_reward_screen() -> void:
 	var sheet := Rect2(size.x * 0.5 - 435.0, 82.0, 870.0, 594.0)
 	plaque(sheet)
 	var cx := sheet.get_center().x
-	var title := "Трофеи схватки · +%d серебра%s" % [int(rw.silver), " (×2 СТАВКА!)" if bool(rw.bell) else ""]
+	var title := "Трофеи схватки · +%d серебра" % int(rw.silver)
 	draw_centered_text(font_title, Vector2(cx, 132.0), title, 30, GOLD_BRIGHT)
 
 	if not rw.oklad.is_empty():
@@ -3050,8 +2994,6 @@ func _term_zone(id: String, r: Rect2) -> bool:
 	return over and not dragging_card
 
 func _term_hint(id: String) -> String:
-	if id == "zones" and eng.dark_attack(s) == 0:
-		return "Враг во тьме прячет замысел, но Шептунью сильнее не бьёт. Нажмите, чтобы узнать больше."
 	return String(LoreScript.TERMS[id].short) + " Нажмите, чтобы узнать больше."
 
 func _page_back() -> void:
@@ -3171,8 +3113,6 @@ func _move_blocks(dmg: int, mv: Dictionary, mad: int) -> Array:
 		out.append(["ward", "+%d щита" % int(mv.ward)])
 	if mad != 0:
 		out.append(["mirror", "%+d Морока" % mad])
-	if mv.has("light"):
-		out.append(["candle", "%+d Свет" % int(mv.light)])
 	var curse := String(mv.get("phobia", "phobia_web" if mv.type == "atk_web" else ""))
 	if mv.has("summon"):
 		out.append(["skull", "зовёт: " + String(DataScript.ENEMIES[mv.summon].name)])
@@ -3200,14 +3140,8 @@ func _draw_foe_sheet() -> void:
 	draw_rect(fill, Color("8c241b"))
 	draw_on_plate(font_title, bar, "%d / %d ОЗ" % [int(foe.hp), int(foe.maxHp)], 18, TEXT_CREAM)
 
-	# Where the foe stands and what clings to it
-	var light := eng.get_zone_lighting(int(s.battle.candle), foe_slot)
-	var need: int = [2, 4, 5][foe_slot]
-	var rows := [["candle" if light == "lit" else "skull", {
-		"lit": "На свету. Замысел открыт" + (", удар слабее на 2." if int(s.battle.candle) >= 4 else ". С 4 Света удар ослабнет на 2."),
-		"dusk": "В полумраке. На свет выйдет при %d Света." % need,
-		"dark": ("Во тьме. Удар сильнее на %d, замысел скрыт." % eng.dark_attack(s) if eng.dark_attack(s) > 0 else "Во тьме. Замысел скрыт, но вас тьма не выдаёт: удар обычный.") + " На свет выйдет при %d Света." % need
-	}[light], "zones"]]
+	# What clings to the foe
+	var rows := []
 	for field in ["ward", "blight", "burn", "threaded", "daze"]:
 		if foe[field]:
 			var id: String = "thread" if field == "threaded" else field
@@ -3243,15 +3177,12 @@ func _draw_foe_sheet() -> void:
 
 	var it := eng.enemy_intent(s, foe_slot)
 	y = _sheet_head(x, y, "Что сделает сейчас")
-	if it.shrouded:
-		y = draw_story_text(font_body, Vector2(x, y), w, "Замысел скрыт тьмой. Нажмите «Светить» под врагом или добавьте Света.", 16, 20.0, 1.0, FROST)
-	else:
-		var deeds := _move_blocks(int(it.dmg), eng.foe_move(s, foe_slot), int(it.mad))
-		if not deeds.is_empty():
-			deeds[0].sep = " "
-		y = draw_blocks(Rect2(x, y, w, 0), [lead_block(String(it.label) + ":")] + deeds, 17, 22.0, TEXT_CREAM, false)
-		if not it.why.is_empty():
-			y = draw_story_text(font_body, Vector2(x, y + (30.0 if touch else 21.0)), w, "Обычный урон %d, поправки: %s." % [int(it.base), ", ".join(it.why)], 16, 19.0, 1.0, TEXT_MUTED)
+	var deeds := _move_blocks(int(it.dmg), eng.foe_move(s, foe_slot), int(it.mad))
+	if not deeds.is_empty():
+		deeds[0].sep = " "
+	y = draw_blocks(Rect2(x, y, w, 0), [lead_block(String(it.label) + ":")] + deeds, 17, 22.0, TEXT_CREAM, false)
+	if not it.why.is_empty():
+		y = draw_story_text(font_body, Vector2(x, y + (30.0 if touch else 21.0)), w, "Обычный урон %d, поправки: %s." % [int(it.base), ", ".join(it.why)], 16, 19.0, 1.0, TEXT_MUTED)
 	y = _sheet_head(x, y, "Как биться")
 	sheet_end = maxf(draw_story_text(font_body, Vector2(x, y), w, lore[1], 17, 22.0, 1.0, Color("bde3ad")), ly + 28.0)
 
@@ -3263,8 +3194,6 @@ func _sheet_head(x: float, y: float, title: String) -> float:
 func _term_now(id: String) -> String:
 	if s.is_empty():
 		return ""
-	if id == "omen":
-		return "Сейчас: «%s»" % DataScript.OMENS[s.omen].name if s.get("omen", "") != "" else "Сейчас знамения нет"
 	if id == "hp":
 		return "Сейчас: %d из %d" % [int(s.hp), int(s.maxHp)]
 	if id in ["madness", "sides"]:
@@ -3275,7 +3204,6 @@ func _term_now(id: String) -> String:
 	match id:
 		"will": return "Сейчас: %d из %d" % [int(b.will), int(b.maxWill)] + ("" if int(b.nextWill) == 0 else ", в следующий ход %+d" % int(b.nextWill))
 		"ward": return "Сейчас: %d" % int(b.ward)
-		"candle", "zones": return "Сейчас: %d из 5" % int(b.candle) + ("" if eng.dark_attack(s) > 0 else ". Шептунью враги из тьмы сильнее не бьют")
 		"turn": return "Сейчас: ход %d, сыграно карт: %d" % [int(b.turn), int(b.playedThisTurn)]
 		"draw": return "Сейчас: в колоде %d, в сбросе %d" % [b.drawPile.size(), b.discardPile.size()]
 		"phobia": return "Сейчас в бою: %d" % eng.count_phobias(s)
@@ -3320,8 +3248,6 @@ func _draw_term_sheet() -> void:
 		title = cls.name
 		lead = cls.desc
 		more = [["oklad", String(cls.passive)], [DataScript.SUITS[cls.suit].icon, say("Приём «%s», клавиша R. %s") % [cls.relic_name, cls.relic_desc]]]
-	elif term_id == "omen" and s.get("omen", "") != "":
-		lead = "В этом походе: %s. Действует до самого конца." % DataScript.OMENS[s.omen].desc
 	_draw_medallion(Vector2(x + 38.0, 118.0), 38.0, String(term.icon), "", true)
 	pen(font_title, Vector2(x + 96.0, 114.0), title, HORIZONTAL_ALIGNMENT_LEFT, w - 96.0, 32, GOLD_BRIGHT)
 	pen(font_body, Vector2(x + 96.0, 142.0), _term_now(term_id), HORIZONTAL_ALIGNMENT_LEFT, w - 96.0, 16, GOLD)
@@ -3521,25 +3447,6 @@ func _draw_rule_figure(page: int, r: Rect2) -> void:
 			caption.call(r.position.y + 330.0 + air, "Меч · %d урона" % damage, Color("f39a8e"))
 			caption.call(r.position.y + 360.0 + air * 2.0, "Через 5 щита пройдёт %d" % maxi(0, damage - 5), FROST)
 		1:
-			caption.call(r.position.y + 12.0, "Кого видно при разном Свете", GOLD)
-			for row in 5:
-				var light := 5 - row
-				var y := r.position.y + 50.0 + row * 60.0
-				draw_symbol("candle", Vector2(r.position.x + 20.0, y), 11.0)
-				draw_centered_text(font_title, Vector2(r.position.x + 50.0, y + 8.0), str(light), 24, GOLD_BRIGHT)
-				for slot in 3:
-					var state := sample_engine.get_zone_lighting(light, slot)
-					var c := Vector2(r.position.x + 104.0 + slot * 58.0, y)
-					if state == "lit":
-						draw_aureole(c, 23.0, Color(GOLD_BRIGHT, 0.5), 0.0)
-					draw_circle_painting(tex_foes, atlas_cell_rect(tex_foes, 4, 3, slot, 0, 0.1), c, 21.0, GOLD_BRIGHT if state == "lit" else GOLD_DIM)
-					if state != "lit":
-						draw_circle(c, 21.0, Color(0.01, 0.01, 0.02, 0.5 if state == "dusk" else 0.9))
-					if state == "dark":
-						draw_centered_text(font_title, c + Vector2(0, 8), "?", 22, TEXT_MUTED)
-			caption.call(r.position.y + 344.0, "яркий — на свету, тусклый —", TEXT_MUTED)
-			caption.call(r.position.y + 364.0 + air, "в полумраке, знак ? — во тьме", TEXT_MUTED)
-		2:
 			var card := sample_engine.make_card("sin_gulp")
 			var cs := Vector2(118.0, 172.0)
 			draw_physical_card(card, Vector2(cx - 64.0, r.position.y + 116.0), cs, -0.03, Vector2.ONE, plain)
@@ -3554,7 +3461,7 @@ func _draw_rule_figure(page: int, r: Rect2) -> void:
 			draw_centered_text(font_body, Vector2(bar.position.x + bar.size.x * 0.75, bar.end.y + 22.0), "Изнанка", 15, Color("ff9caa"))
 			caption.call(r.position.y + 334.0, "Одна карта, две стороны.")
 			caption.call(r.position.y + 354.0 + air, "Сторону выбирает Морок.")
-		3:
+		2:
 			var one := sample_engine.make_card("board_strike")
 			var two := sample_engine.make_card("linen_ward")
 			var cs := Vector2(100.0, 146.0)
@@ -3563,7 +3470,7 @@ func _draw_rule_figure(page: int, r: Rect2) -> void:
 			draw_centered_text(font_title, Vector2(cx, r.position.y + 90.0), "+", 34, GOLD_BRIGHT)
 			draw_symbol("thread", Vector2(cx, r.position.y + 170.0), 13.0)
 			draw_physical_card(sample_engine.stitch_cards(one, two, "", false, true), Vector2(cx, r.position.y + 274.0), Vector2(124.0, 180.0), 0.0, Vector2.ONE, plain)
-		4:
+		3:
 			caption.call(r.position.y + 12.0, "Один акт", GOLD)
 			var last := Vector2.ZERO
 			for i in 6:
@@ -3666,7 +3573,7 @@ func _gui_input(event: InputEvent) -> void:
 		if touch:
 			_finger_move()
 		# Passing cursor near the tabletop candle gently fans the living flame!
-		var candle_wick := Vector2(101, 135)
+		var candle_wick := CANDLE_AT - Vector2(0, 21)
 		if mouse_pos.distance_to(candle_wick) < 150.0:
 			var dx := clampf((mouse_pos.x - prev_mp.x) * 0.012, -0.45, 0.45)
 			add_flame_gust(dx)
@@ -3817,9 +3724,9 @@ func _open_inspect_for_hand(idx: int) -> void:
 const HOLD_TIME := 0.45
 const FINGER_SLIP := 26.0
 const FINGER_REACH := 20.0 # a touch this close to a button still counts as a touch on it
-const EXACT_IDS := ["end_turn", "kindle_blood", "ring_bell", "click_enemy"] # costly or large: only a touch right on them
+const EXACT_IDS := ["end_turn", "kindle_blood", "click_enemy"] # costly or large: only a touch right on them
 const SWIPE_ROW := 110.0
-const HELD_IDS := ["snuff_candle", "kindle_blood", "use_relic", "toggle_flip", "ring_bell", "peek_foe", "pick_stitch_card", "pick_seal_card", "buy_card", "buy_oklad", "claim_reward_card", "toast_oklad"]
+const HELD_IDS := ["snuff_candle", "kindle_blood", "use_relic", "toggle_flip", "pick_stitch_card", "pick_seal_card", "buy_card", "buy_oklad", "claim_reward_card", "toast_oklad"]
 const HELD_CARD_IDS := ["pick_stitch_card", "pick_seal_card", "claim_reward_card"]
 const STAY_IDS := ["select_land", "map_peek"] # the land under the finger stays described
 var finger_at := Vector2.INF
@@ -4100,7 +4007,6 @@ func _show_beat(beat: Dictionary) -> void:
 	s.hp = beat.hp
 	s.madness = beat.madness
 	s.battle.ward = beat.ward
-	s.battle.candle = beat.candle
 	s.battle.zones = beat.zones
 	for hit in snapshot: # a foe's own Ward running out is not a wound
 		hit.ward = int(s.battle.zones[hit.slot].get("ward", 0))
@@ -4112,7 +4018,7 @@ func _show_beat(beat: Dictionary) -> void:
 		add_flame_gust(1.25)
 		snd.play("hit")
 	if gloom != 0:
-		motion.spawn_float(Vector2(size.x - 101.0, 150.0), "%+d Морока" % gloom, Color("ffa2af") if gloom > 0 else FROST)
+		motion.spawn_float(Vector2(101.0, 176.0), "%+d Морока" % gloom, Color("ffa2af") if gloom > 0 else FROST)
 	if beat.has("fell"):
 		replay.note = "%s погибает до своего хода." % beat.fell
 	if not beat.has("it"):
@@ -4134,7 +4040,7 @@ func _show_beat(beat: Dictionary) -> void:
 		parts.append("%+d Морока" % gloom)
 	if beat.it.phobia:
 		parts.append("Фобия в сброс")
-	replay.note = "%s · %s: %s" % [beat.who, beat.it.name, ", ".join(parts)] if not parts.is_empty() else "%s · %s" % [beat.who, beat.it.name]
+	replay.note = "%s · %s: %s" % [beat.who, beat.it.label, ", ".join(parts)] if not parts.is_empty() else "%s · %s" % [beat.who, beat.it.label]
 
 func _step_replay(delta: float) -> void:
 	if replay.is_empty() or overlay != "":
@@ -4228,7 +4134,7 @@ func _record_end_meta(quiet := false) -> void:
 
 func _trigger_action(id: String, payload) -> void:
 	_finish_replay()
-	if preview_flip and id in ["ring_bell", "snuff_candle", "kindle_blood", "use_relic", "end_turn", "peek_foe"]:
+	if preview_flip and id in ["snuff_candle", "kindle_blood", "use_relic", "end_turn"]:
 		show_toast("Режим осмотра. Вернитесь клавишей F или Esc.")
 		return
 	match id:
@@ -4485,26 +4391,19 @@ func _trigger_action(id: String, payload) -> void:
 			if eng.snuff_candle(s):
 				snd.play("candle_down")
 				snd.start_drone(eng.is_iznanka(s))
-				_advance_tutorial("battle_candle")
+				_advance_tutorial("battle_iznanka")
 				save_state()
 		"kindle_blood":
 			if eng.kindle_blood(s):
 				snd.play("candle_up")
 				snd.start_drone(eng.is_iznanka(s))
-				_advance_tutorial("battle_candle")
+				_advance_tutorial("battle_iznanka")
 				save_state()
 		"toggle_flip":
 			_toggle_preview()
 			add_flame_gust(0.5)
 			snd.play("flip")
 			_advance_tutorial("battle_iznanka")
-		"peek_foe":
-			if eng.peek_enemy(s, int(payload)):
-				add_flame_gust(-0.6)
-				snd.play("candle_up")
-				show_toast("Свеча рассеяла мрак над киотом!")
-				_advance_tutorial("battle_candle")
-				save_state()
 		"click_enemy":
 			var slot := int(payload)
 			target_enemy_slot = slot
@@ -4526,14 +4425,6 @@ func _trigger_action(id: String, payload) -> void:
 					_record_end_meta()
 				add_flame_gust(-0.65)
 				snd.play("relic")
-				_advance_tutorial("battle_relic")
-				save_state()
-		"ring_bell":
-			if eng.ring_bell(s):
-				snd.play("bell")
-				shake_t = 0.7
-				add_flame_gust(1.2)
-				show_toast("Ставка принята. Враги сильнее, за победу двойное серебро и печать.")
 				_advance_tutorial("battle_relic")
 				save_state()
 		"end_turn":
@@ -4736,12 +4627,10 @@ func _enter_chosen_land(idx: int) -> void:
 	stitch_b = -1
 	_advance_tutorial("fate_intro")
 	eng.choose_land(s, idx)
-	if String(s.get("pendingCombo", "")) != "":
-		show_toast("✦ Дар алой тропы: %s" % String(s.trailGift))
 	var scr := String(s.get("screen", ""))
 	if scr == "battle" and not s.battle.is_empty():
 		motion.reset_hand(s.battle.hand, clock)
-		prev_candle_int = int(s.battle.candle)
+		prev_candle_int = eng.flame_of(s)
 		candle_vis_level = float(prev_candle_int)
 		if String(s.battle.get("kind", "")) == "boss" and not s.battle.zones[0].is_empty():
 			boss_page = String(s.battle.zones[0].id)
@@ -4750,12 +4639,10 @@ func _enter_chosen_land(idx: int) -> void:
 			queue_toast(String(s.battle.log))
 		if bool(s.get("tutorial", false)):
 			var seen_b: Dictionary = s.get("tutSeen", {})
-			var lessons := ["battle_play", "battle_candle", "battle_iznanka"]
+			var lessons := ["battle_play", "battle_iznanka"]
 			var n := lessons.size() if seen_b.has("battle") else int(seen_b.get("lessons", 0))
 			s.tutStep = lessons[n] if n < lessons.size() else ""
 			seen_b["lessons"] = n + 1
-			if n == lessons.size() and not seen_b.has("battle"):
-				queue_toast("Теперь можно сделать ставку. Враги станут сильнее, а за победу вы получите вдвое больше серебра.")
 			s.tutSeen = seen_b
 	elif scr == "stitch" and bool(s.get("tutorial", false)):
 		var seen_st: Dictionary = s.get("tutSeen", {})

@@ -1,6 +1,6 @@
 extends RefCounted
 
-# Deterministic Combat, Stitching, Candle Zones & Roguelike Progression Engine («Чёрная Икона»)
+# Deterministic Combat, Stitching, Murk & Roguelike Progression Engine («Чёрная Икона»)
 
 const DataScript = preload("res://game/data.gd")
 const SAVE_PATH := "user://black_icon_run.json"
@@ -8,7 +8,7 @@ const META_PATH := "user://black_icon_meta.json"
 
 # Balance knobs
 const FOE_HP_MULT := 1.24
-const FOE_ATK_BONUS := 1
+const FOE_ATK_BONUS := 0
 const SINEATER_PHOBIA_DMG := 1
 const MAX_CHIMERA_COST := 3
 const Lore = preload("res://game/lore.gd")
@@ -28,7 +28,8 @@ const VOW_ATK_GROW := [0, 0, 0, 0, 0, 1] # and this much more with each act
 const VOW_WIN_HEAL := [4, 4, 4, 4, 0, 0]
 const VOW_ACT_HEAL := [0.3, 0.3, 0.3, 0.3, 0.3, 0.15]
 # ...and the rules a vow adds, from this vow up
-const VOW_MELT := 2 # every third turn the candle loses 1 Light
+const VOW_MELT := 2 # every third turn adds Morok
+const MELT_MOROK := 6
 const VOW_WEB := 3 # the deck starts with a Phobia
 const VOW_GUARD := 4 # elites and bosses open with this much Ward
 const GUARD_WARD := 10
@@ -46,10 +47,13 @@ const ACT_HP_STEP := 0.50
 const ACT_ATK_STEP := 3
 const AIDE_HP := 0.85
 const AIDE_ATK := 2
-const DARK_ATK := 4
 const IZ_ATK := 3 # the price of the Reverse: every blow is this much harder there
 const FIT_HURT := 10 # HP a black fit takes
-const DARK_BLIGHT := 1 # extra Blight the Whisperer's spells leave on a foe in the dark
+const WHISPER_BLIGHT := 1 # extra Blight in every spell of the Whisperer
+# The one deed of the candle, once a turn: on the Face it is snuffed for Will, on the Reverse it is lit with blood
+const SNUFF_MOROK := 20
+const KINDLE_MOROK := 20
+const KINDLE_HURT := 3
 const FIT_LEFT := 30 # Morok after a black fit: back on the Face for a while
 const IZ_PULL := 8 # and it pulls you deeper: Morok grows by this much at the end of every turn spent there
 # Act 1 stops being gentle once the first fight is won
@@ -78,6 +82,7 @@ const CASE_WILL := 1 # the two-faced case: both sides at once are worth more tha
 # Foes grow with every act, so cards found later come tempered: this much more damage and Ward
 const TEMPER := [0, 1, 3, 5, 6]
 const ELITE_TEMPER := 2 # and this much more from an elite
+const FIGHT_SILVER := 22
 const ELITE_SILVER := 38
 const ELITE1_HP := 1.25 # an elite of the first act is a risk to weigh, not a gift
 const ELITE1_ATK := 4
@@ -86,7 +91,8 @@ const HELM_ATK := 2 # the Helmsman: per card left in hand...
 const HELM_MAX := 6
 const MOTHER_ATK := 4
 const PAINTER_ATK := 3
-const SNUFFER_DMG := 6 # the Candlebearer's second tool: damage per Light put out
+const SNUFFER_DMG := 15 # the Candlebearer's second tool: damage to everyone
+const EMBER_CALM := 10 # Morok taken off when a foe that carries fire falls
 const TOOL_WARD := 6 # Ward from the Iconographer's brush and the Stitcher's spindle
 
 var uid_seq := 1
@@ -138,9 +144,9 @@ func find_knot(suit_a: String, suit_b: String) -> Dictionary:
 func merge_fx(fx_a: Dictionary, fx_b: Dictionary, knot_fx: Dictionary) -> Dictionary:
 	var res := {}
 	var num_keys := [
-		"dmg", "allDmg", "ward", "heal", "selfDmg", "light", "madness",
+		"dmg", "allDmg", "ward", "heal", "selfDmg", "madness",
 		"draw", "will", "blight", "allBlight", "burn", "allBurn", "daze",
-		"lightBonus", "darkBonus", "scaleStitches", "scalePhobias",
+		"scaleStitches", "scalePhobias",
 		"nextTurnWill", "gildHand", "drawOnIznanka", "perSealed", "perPlayed", "gainPhobia"
 	]
 	for src in [fx_a, fx_b, knot_fx]:
@@ -155,7 +161,7 @@ func merge_fx(fx_a: Dictionary, fx_b: Dictionary, knot_fx: Dictionary) -> Dictio
 				res["allDmg"] = int(res["allDmg"]) + bp
 			else:
 				res["ward"] = int(res.get("ward", 0)) + bp
-		for flag in ["threadTarget", "threadAll", "burnHandCard", "consumePhobia", "doubleBlightDark", "doubleBlightAll", "clearWebs", "exhaust", "detonate", "spreadBlight", "wardStrike", "sewHand"]:
+		for flag in ["threadTarget", "threadAll", "burnHandCard", "consumePhobia", "doubleBlightAll", "clearWebs", "exhaust", "detonate", "spreadBlight", "wardStrike", "sewHand"]:
 			if src.get(flag, false):
 				res[flag] = true
 		if src.has("addToken"):
@@ -227,12 +233,9 @@ func has_oklad(s: Dictionary, oklad_id: String) -> bool:
 func is_iznanka(s: Dictionary) -> bool:
 	return int(s.get("madness", 0)) >= 50
 
-func get_zone_lighting(candle: int, slot: int) -> String:
-	if slot == 0:
-		return "lit" if candle >= 2 else ("dusk" if candle == 1 else "dark")
-	if slot == 1:
-		return "lit" if candle >= 4 else ("dusk" if candle >= 2 else "dark")
-	return "lit" if candle >= 5 else ("dusk" if candle == 4 else "dark")
+# How high the flame stands, 0 to 5. It only pictures the Morok: a full flame is a clear head.
+func flame_of(s: Dictionary) -> int:
+	return clampi(ceili((100 - int(s.get("madness", 0))) / 20.0), 0, 5)
 
 func count_phobias(s: Dictionary) -> int:
 	var n := 0
@@ -259,9 +262,6 @@ func count_stitched(s: Dictionary) -> int:
 		if c.stitched:
 			n += 1
 	return n
-
-func has_omen(s: Dictionary, id: String) -> bool:
-	return String(s.get("omen", "")) == id
 
 # HP asked for the Will a card lacks; 0 if there is enough, -1 if the card cannot be played
 func blood_price(s: Dictionary, card: Dictionary) -> int:
@@ -303,7 +303,7 @@ func stitch_scaling(s: Dictionary, fx: Dictionary, extra := 0) -> int:
 func is_wounded(foe: Dictionary) -> bool:
 	return not foe.is_empty() and int(foe.hp) * 2 <= int(foe.maxHp)
 
-func scaled_power(s: Dictionary, card: Dictionary, base_val: int, kind: String, zone_light := "", wounded := false) -> int:
+func scaled_power(s: Dictionary, card: Dictionary, base_val: int, kind: String, wounded := false) -> int:
 	if base_val <= 0:
 		return 0
 	var v := base_val + int(card.get("permBonus", 0)) + int(card.get("tempBonus", 0))
@@ -312,8 +312,6 @@ func scaled_power(s: Dictionary, card: Dictionary, base_val: int, kind: String, 
 			v += 3
 		if card.stitched and has_oklad(s, "paraskeva_needle"):
 			v += 4
-		if card.stitched and has_omen(s, "red_moon"):
-			v += 3
 		if kind == "dmg":
 			if has_oklad(s, "rot_flame"):
 				v = maxi(1, v - 2)
@@ -321,15 +319,19 @@ func scaled_power(s: Dictionary, card: Dictionary, base_val: int, kind: String, 
 				v += mini(COIN_MAX, int(s.silver) / COIN_STEP)
 			if s.get("classId", "") == "sineater":
 				v += count_phobias(s) * SINEATER_PHOBIA_DMG
-			if zone_light == "lit" and has_oklad(s, "old_believer_crown"):
+			if has_oklad(s, "old_believer_crown") and not is_iznanka(s):
+				v += 3
+			if has_oklad(s, "seven_eyes") and is_iznanka(s):
 				v += 4
 			if wounded and has_oklad(s, "wolf_frame"):
 				v += 4
 	if card.seal == "gold":
 		v = int(round(v * 1.5))
-	if kind == "dmg" and zone_light == "dark" and has_oklad(s, "seven_eyes"):
-		v = maxi(v + 4, int(round(v * 1.45)))
 	return maxi(0, v)
+
+# Blight as it will really land
+func blight_power(s: Dictionary, amt: int) -> int:
+	return amt + (WHISPER_BLIGHT if amt > 0 and s.get("classId", "") == "whisperer" else 0)
 
 # Damage printed on the card, before modifiers that depend on the target.
 func card_damage(s: Dictionary, card: Dictionary, fx: Dictionary) -> int:
@@ -357,7 +359,7 @@ func card_face_chips(s: Dictionary, card: Dictionary, side_iz: bool) -> Array:
 		var w := scaled_power(s, view, int(fx.ward), "ward")
 		chips.append({"icon": "ward", "text": str(w), "col": Color("9ccfe0")})
 	if fx.has("blight") or fx.has("allBlight"):
-		var bl := int(fx.get("blight", fx.get("allBlight", 0)))
+		var bl := blight_power(s, int(fx.get("blight", fx.get("allBlight", 0))))
 		chips.append({"icon": "blight", "text": str(bl), "all": fx.has("allBlight"), "col": Color("9ad48f")})
 	if fx.has("burn") or fx.has("allBurn"):
 		var bn := int(fx.get("burn", fx.get("allBurn", 0)))
@@ -400,8 +402,6 @@ func card_drawbacks(card: Dictionary, side_iz: bool) -> Array:
 	var blood := int(fx.get("selfDmg", 0)) + (2 if card.get("seal", "") == "blood" else 0)
 	if blood > 0:
 		out.append({"icon": "heart", "text": "-%d" % blood})
-	if int(fx.get("light", 0)) < 0:
-		out.append({"icon": "candle", "text": "%d" % int(fx.light)})
 	return out
 
 # One source for the board, the large card and its help links.
@@ -432,20 +432,14 @@ func effect_rows(s: Dictionary, card: Dictionary, side_iz: bool, brief := false)
 			rows.append(_effect("seal", "Учтено по %d за другую карту с печатью в руке" % int(fx.perSealed), "", "sword"))
 		if fx.has("perPlayed"):
 			rows.append(_effect("turn", "Учтено по %d за карту, сыгранную в этот ход" % int(fx.perPlayed), "", "sword"))
-	if fx.has("lightBonus"):
-		rows.append(_effect("zones", "+%d урона на свету" % int(fx.lightBonus), "", "sword"))
-	if fx.has("darkBonus"):
-		rows.append(_effect("zones", "+%d урона в темноте" % int(fx.darkBonus), "", "sword"))
 	if fx.has("ward"):
 		rows.append(_effect("ward", "+%d щита" % scaled_power(s, card, int(fx.ward), "ward"), "до следующего хода"))
 	if fx.get("wardStrike", false):
 		rows.append(_effect("ward", "Урон равен вашему щиту", "", "sword"))
 	if fx.has("blight"):
-		rows.append(_effect("blight", "%d яда" % int(fx.blight), "сквозь щит в конце хода"))
+		rows.append(_effect("blight", "%d яда" % blight_power(s, int(fx.blight)), "сквозь щит в конце хода"))
 	if fx.has("allBlight"):
-		rows.append(_effect("blight", "%d яда всем" % int(fx.allBlight), "сквозь щит в конце хода"))
-	if fx.get("doubleBlightDark", false):
-		rows.append(_effect("blight", "В темноте яд ×2"))
+		rows.append(_effect("blight", "%d яда всем" % blight_power(s, int(fx.allBlight)), "сквозь щит в конце хода"))
 	if fx.get("doubleBlightAll", false):
 		rows.append(_effect("blight", "Яд цели ×2"))
 	if fx.get("spreadBlight", false):
@@ -475,9 +469,6 @@ func effect_rows(s: Dictionary, card: Dictionary, side_iz: bool, brief := false)
 	var pulls := int(fx.get("draw", 0)) + (int(fx.get("drawOnIznanka", 0)) if side_iz else 0)
 	if pulls > 0:
 		rows.append(_effect("draw", _draw_text(pulls)))
-	var light := int(fx.get("light", 0))
-	if light != 0:
-		rows.append(_effect("candle", ("%+d Свет" if absi(light) == 1 else "%+d Света") % light))
 	if int(fx.get("madness", 0)) != 0:
 		rows.append(_effect("madness", "%+d Морока" % int(fx.madness), "при 50 карты перевернутся"))
 	if fx.has("gildHand"):
@@ -542,11 +533,9 @@ func create_run(class_id: String, vow := 0, fallen_echo := {}, with_intro := fal
 		"hp": mhp,
 		"maxHp": mhp,
 		"silver": 30 if vow >= 2 else 45,
-		"baseLight": int(cls.light),
 		"madness": clampi(int(cls.madness) + vow * 4, 0, 85),
 		"deck": deck,
 		"oklads": [],
-		"pathBelt": [],
 		"landChoices": [],
 		"selectedLand": 0,
 		"screen": "class_intro" if with_intro else "fate",
@@ -559,12 +548,9 @@ func create_run(class_id: String, vow := 0, fallen_echo := {}, with_intro := fal
 		"shop": {},
 		"currentEvent": {},
 		"fallenEcho": fallen_echo,
-		"stitchBonusSeal": "",
-		"pendingCombo": "",
 		"stats": {
 			"battlesWon": 0,
-			"cardsStitched": 1 if cls.stitch.size() == 2 else 0,
-			"bellsRung": 0
+			"cardsStitched": 1 if cls.stitch.size() == 2 else 0
 		}
 	}
 	if vow >= VOW_WEB:
@@ -585,17 +571,6 @@ func plan_bosses(s: Dictionary, last: Array) -> void:
 func boss_of(s: Dictionary, act: int) -> String:
 	var plan: Array = s.get("bosses", []) # a run saved before there was a choice has none
 	return String(plan[act - 1]) if plan.size() >= act else String(DataScript.BOSSES[act][0])
-
-func set_omen(s: Dictionary, id: String) -> void:
-	s.omen = id
-	match id:
-		"relic_tide":
-			s.maxHp = int(s.maxHp) - 8
-			s.hp = mini(int(s.hp), int(s.maxHp))
-			var avail := loot_oklads(s).filter(func(o): return not o.has("curse"))
-			add_oklad(s, avail[rng.randi_range(0, avail.size() - 1)].id)
-		"mirror_frost":
-			s.madness = maxi(50, int(s.madness))
 
 func apply_intro_choice(s: Dictionary, fx: Dictionary) -> void:
 	if fx.has("silver"):
@@ -903,44 +878,11 @@ func choose_land(s: Dictionary, idx: int) -> void:
 	if s.landChoices.is_empty():
 		return
 	var land: Dictionary = s.landChoices[clampi(idx, 0, s.landChoices.size() - 1)]
-	var prev: Dictionary = s.pathBelt.back() if s.pathBelt.size() > 0 else {}
-	var syn: bool = (not prev.is_empty()) and String(land.get("comboTag", "")) != "" and String(prev.get("tag", "")) == String(land.get("comboTag", ""))
-
 	var company := land_foes(s, int(s.step), int(land.lane)) if land.has("lane") else []
-	s.pathBelt.append({"id": land.id, "name": land.name, "tag": land.tag, "synergy": syn})
 	s.step = int(s.step) + 1
 	if land.has("lane"):
 		s.lane = int(land.lane)
 		s.trail.append(int(land.lane))
-	s.pendingCombo = land.id if syn else ""
-	s.trailGift = "" # what the crimson trail has just given, in words
-
-	if syn:
-		match String(land.id):
-			"woods_ambush":
-				s.silver = int(s.silver) + 15
-				var gilded := seal_random_card(s, "gold")
-				s.trailGift = "+15 серебра" + (", Позолота на «%s»" % gilded if gilded != "" else "")
-			"red_stitchery":
-				s.trailGift = "новая сшитая карта получит «Кровавую росу»"
-			"ice_hole_elite":
-				s.trailGift = "за победу печать на карту"
-			"icon_cell":
-				s.hp = mini(int(s.maxHp), int(s.hp) + 10)
-				s.silver = int(s.silver) + 10
-				s.trailGift = "+10 ОЗ и +10 серебра"
-			"antiquarian":
-				s.silver = int(s.silver) + 18
-				s.trailGift = "+18 серебра и скидка 25%"
-			"burned_skete":
-				var washed := remove_one_phobia(s)
-				s.maxHp = int(s.maxHp) + 6
-				s.hp = mini(int(s.maxHp), int(s.hp) + 6)
-				s.trailGift = "+6 макс. ОЗ" + (", Фобия смыта" if washed else "")
-			"dark_font_event":
-				s.silver = int(s.silver) + 20
-				s.trailGift = "+20 серебра"
-
 	match String(land.kind):
 		"battle":
 			start_battle(s, "normal", "", company)
@@ -950,11 +892,10 @@ func choose_land(s: Dictionary, idx: int) -> void:
 			start_battle(s, "boss", String(land.get("bossId", "boss_midnight_spinner")))
 		"stitch":
 			s.screen = "stitch"
-			s.stitchBonusSeal = "blood" if syn else ""
 		"seal":
 			s.screen = "seal"
 		"shop":
-			open_shop(s, syn)
+			open_shop(s)
 		"rest":
 			s.screen = "rest"
 		"event":
@@ -1064,8 +1005,7 @@ func build_foes(act: int, kind: String, boss_id: String, vow: int, met := [], fi
 			"actAtk": act_atk,
 			"phase2": false,
 			"moveIdx": ids.slice(0, i).count(ids[i]), # twins do not act in step
-			"moves": tpl.moves.duplicate(true),
-			"revealed": false
+			"moves": tpl.moves.duplicate(true)
 		}
 	return slots
 
@@ -1080,21 +1020,13 @@ func start_battle(s: Dictionary, kind: String, boss_id := "", company := []) -> 
 		draw_pile.append(cp)
 	draw_pile = shuffle_array(draw_pile)
 
-	var candle := int(s.baseLight) + (1 if has_oklad(s, "old_believer_crown") else 0)
 	var fixed: Array = FIRST_FIGHT if kind == "normal" and is_lesson(s) else company
 	var grim := int(s.act) == 1 and int(s.stats.battlesWon) > 0
 	var foes := build_foes(int(s.act), kind, boss_id, int(s.vow), s.get("metSets", []), fixed, grim, grim and bool(s.get("deepOpen", false)), bool(s.get("firstRun", false)))
 	for z in foes:
 		if not z.is_empty():
-			if has_omen(s, "red_moon") or has_omen(s, "marked_road"):
-				z.maxHp = int(round(int(z.maxHp) * (1.05 if has_omen(s, "red_moon") else 1.04)))
-				z.hp = z.maxHp
-			if has_omen(s, "thaw"):
-				z.enrageDmg = int(z.enrageDmg) + 1
 			if int(s.vow) >= VOW_GUARD and kind != "normal":
 				z.ward = GUARD_WARD
-	if has_omen(s, "long_night"):
-		candle -= 1
 	if not s.has("metSets"):
 		s.metSets = []
 	s.metSets.append("+".join(foes.filter(func(z): return not z.is_empty()).map(func(z): return z.id)))
@@ -1105,11 +1037,8 @@ func start_battle(s: Dictionary, kind: String, boss_id := "", company := []) -> 
 		"maxWill": 3,
 		"nextWill": 1 if int(s.get("gift", 0)) == 3 and int(s.stats.battlesWon) == 0 else 0,
 		"ward": 0,
-		"candle": clampi(candle, 0, 5),
 		"candleUsed": false,
-		"peekUsed": false,
 		"relicUsed": false,
-		"bellWager": false,
 		"playedThisTurn": 0,
 		"izDoubled": false,
 		"zones": foes,
@@ -1127,20 +1056,11 @@ func start_battle(s: Dictionary, kind: String, boss_id := "", company := []) -> 
 	if s.battle.has("omen"):
 		s.battle.log = "Тень Чёрной Иконы легла на тропу: Морок %d, карты на Изнанке." % int(s.madness)
 
-func adjust_candle(s: Dictionary, delta: int) -> void:
-	if s.battle.is_empty():
-		return
-	var lo := 1 if has_oklad(s, "beeswax_heart") else 0
-	s.battle.candle = clampi(int(s.battle.candle) + delta, lo, 5)
-
 func adjust_madness(s: Dictionary, delta: int) -> void:
 	var was_iz := is_iznanka(s)
 	s.madness = clampi(int(s.madness) + delta, 0, 100)
 	if int(s.madness) >= 100:
 		s.madness = FIT_LEFT
-		if not s.battle.is_empty():
-			adjust_candle(s, -2)
-			s.battle.discardPile.append(make_card("phobia_nycto"))
 		if s.classId == "sineater":
 			s.hp = mini(int(s.maxHp), int(s.hp) + 4)
 			if not s.battle.is_empty():
@@ -1148,7 +1068,7 @@ func adjust_madness(s: Dictionary, delta: int) -> void:
 		else:
 			s.hp = maxi(1, int(s.hp) - FIT_HURT)
 			if not s.battle.is_empty():
-				s.battle.log = "Чёрный припадок! Свеча меркнет (-10 ОЗ)."
+				s.battle.log = "Чёрный припадок! -10 ОЗ, Морок упал до 30."
 	elif not s.battle.is_empty() and was_iz != is_iznanka(s):
 		s.battle.log = "Карты перевернулись на ИЗНАНКУ!" if is_iznanka(s) else "Рассудок прояснился — карты на ЛИКЕ."
 
@@ -1171,8 +1091,6 @@ func draw_cards(s: Dictionary, count: int) -> void:
 				b.ward = int(b.ward) + 5
 				draw_cards(s, 1)
 			var od: Dictionary = card.get("onDraw", {})
-			if od.has("light"):
-				adjust_candle(s, int(od.light))
 			if od.has("madness"):
 				adjust_madness(s, int(od.madness))
 			if od.get("webNeighbor", false) and b.hand.size() >= 2:
@@ -1196,11 +1114,10 @@ func begin_turn(s: Dictionary) -> void:
 	b.suits = []
 	b.sameSuit = 0
 	if int(s.vow) >= VOW_MELT and int(b.turn) % 3 == 0:
-		adjust_candle(s, -1)
+		adjust_madness(s, MELT_MOROK)
 	b.will = int(b.maxWill) + int(b.nextWill)
 	b.nextWill = 0
 	b.candleUsed = false
-	b.peekUsed = false
 	b.playedThisTurn = 0
 	b.izDoubled = false
 	if is_iznanka(s):
@@ -1210,15 +1127,14 @@ func begin_turn(s: Dictionary) -> void:
 		var foe: Dictionary = b.zones[idx]
 		if foe.is_empty():
 			continue
-		foe.revealed = false
 		if has_oklad(s, "swamp_censer"):
 			foe.blight = int(foe.blight) + 3
-		if s.classId == "candlebearer" and int(b.candle) >= 4 and get_zone_lighting(int(b.candle), idx) == "lit":
+		if s.classId == "candlebearer" and not is_iznanka(s):
 			foe.burn = int(foe.burn) + 2
 
 	draw_cards(s, 3 if has_oklad(s, "stopped_pendulum") and int(b.turn) > 1 else 5)
 	for foe in b.zones:
-		if not foe.is_empty() and foe.id == "boss_midnight_spinner" and int(b.candle) < 4 and int(b.turn) >= 2 and b.hand.size() > 0:
+		if not foe.is_empty() and foe.id == "boss_midnight_spinner" and is_iznanka(s) and int(b.turn) >= 2 and b.hand.size() > 0:
 			var rc: Dictionary = b.hand.back()
 			if not rc.isPhobia:
 				rc.webbed = true
@@ -1256,7 +1172,7 @@ func damage_foe(s: Dictionary, slot: int, raw: int, src_card := {}, splash := fa
 	var was_threaded := bool(foe.get("threaded", false))
 	if int(foe.hp) == 0:
 		if foe.id in ["self_burner", "sun_thief"]:
-			adjust_candle(s, 2)
+			adjust_madness(s, -EMBER_CALM)
 		b.zones[slot] = {}
 		if over > 0 and has_oklad(s, "toothed_frame"):
 			var next := living_slots(b)
@@ -1288,12 +1204,12 @@ func break_boss(s: Dictionary, foe: Dictionary) -> void:
 		"boss_drowned_bellringer":
 			foe.ward = int(foe.ward) + 12
 			foe.moveIdx = 2
-			adjust_candle(s, -1)
+			adjust_madness(s, 5)
 			s.battle.log = "Звонарь сорвал колокол! Вторая фаза!"
 		"boss_black_icon_tsar":
 			foe.ward = int(foe.ward) + 14
 			foe.enrageDmg = int(foe.enrageDmg) + 3
-			adjust_candle(s, -2)
+			adjust_madness(s, 10)
 			s.battle.log = "Шестикрыл расколол чёрный киот! Вторая фаза!"
 		"boss_wolf_shepherd":
 			foe.enrageDmg = int(foe.enrageDmg) + 2
@@ -1306,7 +1222,7 @@ func break_boss(s: Dictionary, foe: Dictionary) -> void:
 		"boss_white_mother":
 			foe.ward = int(foe.ward) + 14
 			foe.enrageDmg = int(foe.enrageDmg) + 3
-			adjust_candle(s, -1)
+			adjust_madness(s, 5)
 			s.battle.log = "Фарфор треснул! Вторая фаза!"
 		"boss_first_painter":
 			foe.ward = int(foe.ward) + 16
@@ -1330,10 +1246,7 @@ func apply_blight(s: Dictionary, slot: int, amt: int) -> void:
 	var b: Dictionary = s.battle
 	if b.zones[slot].is_empty():
 		return
-	var tot := amt
-	if s.classId == "whisperer" and get_zone_lighting(int(b.candle), slot) == "dark":
-		tot += DARK_BLIGHT
-	b.zones[slot].blight = int(b.zones[slot].blight) + tot
+	b.zones[slot].blight = int(b.zones[slot].blight) + blight_power(s, amt)
 
 func on_exhaust(s: Dictionary) -> void:
 	if not has_oklad(s, "skete_ember") or s.battle.is_empty():
@@ -1400,7 +1313,6 @@ func play_card(s: Dictionary, hand_idx: int, target_slot: int) -> Dictionary:
 		if card.target == "enemy" and (slot < 0 or b.zones[slot].is_empty()):
 			if cur_alive.size() > 0:
 				slot = cur_alive[0]
-		var zlight := get_zone_lighting(int(b.candle), maxi(0, slot))
 
 		if fx.get("burnHandCard", false) and b.hand.size() > 0:
 			var bidx := -1
@@ -1433,23 +1345,18 @@ func play_card(s: Dictionary, hand_idx: int, target_slot: int) -> Dictionary:
 					z.threaded = true
 
 		if fx.has("dmg") and slot >= 0 and not b.zones[slot].is_empty():
-			var d := scaled_power(s, card, int(fx.dmg), "dmg", zlight, is_wounded(b.zones[maxi(0, slot)]))
+			var d := scaled_power(s, card, int(fx.dmg), "dmg", is_wounded(b.zones[maxi(0, slot)]))
 			if fx.has("scaleStitches"):
 				# The resolving card has already left the hand.
 				d += stitch_scaling(s, fx, int(bool(card.stitched)))
 			if fx.has("scalePhobias"):
 				d += count_phobias(s) * int(fx.scalePhobias)
-			if fx.has("lightBonus") and zlight == "lit":
-				d += int(fx.lightBonus)
-			if fx.has("darkBonus") and zlight == "dark":
-				d += int(fx.darkBonus)
 			d += live_bonus(s, card, fx)
 			damage_foe(s, slot, d, card, false)
 
 		if fx.has("allDmg"):
 			for idx in living_slots(b):
-				var zl := get_zone_lighting(int(b.candle), idx)
-				damage_foe(s, idx, scaled_power(s, card, int(fx.allDmg), "dmg", zl, is_wounded(b.zones[idx])), card, true)
+				damage_foe(s, idx, scaled_power(s, card, int(fx.allDmg), "dmg", is_wounded(b.zones[idx])), card, true)
 
 		if fx.has("ward"):
 			b.ward = int(b.ward) + scaled_power(s, card, int(fx.ward), "ward")
@@ -1463,9 +1370,6 @@ func play_card(s: Dictionary, hand_idx: int, target_slot: int) -> Dictionary:
 		if fx.has("allBlight"):
 			for idx in living_slots(b):
 				apply_blight(s, idx, int(fx.allBlight))
-		if fx.get("doubleBlightDark", false) and slot >= 0 and not b.zones[slot].is_empty():
-			if get_zone_lighting(int(b.candle), slot) == "dark":
-				b.zones[slot].blight = int(b.zones[slot].blight) * 2
 		if fx.get("doubleBlightAll", false) and slot >= 0 and not b.zones[slot].is_empty():
 			b.zones[slot].blight = int(b.zones[slot].blight) * 2
 		if fx.get("spreadBlight", false) and slot >= 0 and not b.zones[slot].is_empty():
@@ -1497,8 +1401,6 @@ func play_card(s: Dictionary, hand_idx: int, target_slot: int) -> Dictionary:
 			b.will = int(b.will) + int(fx.will)
 		if fx.has("nextTurnWill"):
 			b.nextWill = int(b.nextWill) + int(fx.nextTurnWill)
-		if fx.has("light"):
-			adjust_candle(s, int(fx.light))
 		if fx.has("madness"):
 			adjust_madness(s, int(fx.madness))
 		if fx.has("draw"):
@@ -1514,15 +1416,11 @@ func play_card(s: Dictionary, hand_idx: int, target_slot: int) -> Dictionary:
 		if fx.has("addToken") and b.hand.size() < 8:
 			b.hand.append(make_card(String(fx.addToken)))
 
-	if card.seal == "gold":
-		adjust_candle(s, 1)
 	if card.seal == "wax":
 		b.ward = int(b.ward) + 3
 	if card.seal == "moss":
 		for idx in living_slots(b):
 			apply_blight(s, idx, 3)
-		if b.hand.size() > 0 and not b.hand[0].isPhobia:
-			b.hand[0].tempBonus = int(b.hand[0].tempBonus) + 3
 
 	b.playedThisTurn = int(b.playedThisTurn) + 1
 	if int(b.playedThisTurn) % 3 == 0:
@@ -1559,60 +1457,27 @@ func sew_hand(s: Dictionary, free_seam := true) -> bool:
 	return true
 
 func can_snuff(s: Dictionary) -> bool:
-	var b: Dictionary = s.battle
-	var floor_light := 1 if has_oklad(s, "beeswax_heart") else 0
-	return not b.is_empty() and not b.candleUsed and int(b.candle) >= floor_light + 2 and int(b.turn) > int(b.get("snuffUntil", 0))
+	return not s.battle.is_empty() and not bool(s.battle.candleUsed) and not is_iznanka(s)
+
+func can_kindle(s: Dictionary) -> bool:
+	return not s.battle.is_empty() and not bool(s.battle.candleUsed) and is_iznanka(s) and int(s.hp) > KINDLE_HURT
 
 func snuff_candle(s: Dictionary) -> bool:
-	var b: Dictionary = s.battle
 	if not can_snuff(s):
 		return false
-	b.candleUsed = true
-	b.snuffUntil = int(b.turn) + 1
-	b.nextWill = int(b.nextWill) - 1
-	adjust_candle(s, -2)
-	b.will = int(b.will) + 1
-	adjust_madness(s, 15)
-	b.log = "Фитиль притушен. +1 энергии сейчас, −1 в следующий ход."
+	s.battle.candleUsed = true
+	s.battle.will = int(s.battle.will) + 1
+	s.battle.log = "Фитиль притушен: +1 энергии, +%d Морока." % SNUFF_MOROK
+	adjust_madness(s, SNUFF_MOROK)
 	return true
 
 func kindle_blood(s: Dictionary) -> bool:
-	var b: Dictionary = s.battle
-	if b.is_empty() or bool(b.candleUsed) or int(s.hp) <= 3:
+	if not can_kindle(s):
 		return false
-	b.candleUsed = true
-	s.hp = int(s.hp) - 3
-	adjust_candle(s, 2)
-	adjust_madness(s, -14)
-	b.log = "Кровь на фитиле: +2 Света, морок отступил."
-	return true
-
-func peek_enemy(s: Dictionary, slot: int) -> bool:
-	var b: Dictionary = s.battle
-	if b.is_empty() or bool(b.peekUsed) or b.zones[slot].is_empty():
-		return false
-	b.peekUsed = true
-	b.zones[slot].revealed = true
-	for hc in b.hand:
-		if hc.isMimic and not hc.disguise.is_empty():
-			hc.disguise = {}
-	b.log = "Свеча осветила киот: намерение раскрыто."
-	return true
-
-func ring_bell(s: Dictionary) -> bool:
-	var b: Dictionary = s.battle
-	if b.is_empty() or bool(b.bellWager):
-		return false
-	b.bellWager = true
-	s.stats.bellsRung = int(s.stats.bellsRung) + 1
-	adjust_candle(s, -1)
-	for z in b.zones:
-		if not z.is_empty() and int(z.hp) > 0:
-			var boost := maxi(4, int(round(float(z.maxHp) * 0.22)))
-			z.maxHp = int(z.maxHp) + boost
-			z.hp = int(z.hp) + boost
-			z.enrageDmg = int(z.enrageDmg) + 2
-	b.log = "Враги стали сильнее. За победу — двойное серебро и печать."
+	s.battle.candleUsed = true
+	s.hp = int(s.hp) - KINDLE_HURT
+	s.battle.log = "Кровь на фитиле: Морок отступил."
+	adjust_madness(s, -KINDLE_MOROK)
 	return true
 
 # Gilds the unsealed card in hand that hits or guards the most on the side it shows now, of those there is
@@ -1658,12 +1523,12 @@ func use_relic(s: Dictionary) -> bool:
 			draw_cards(s, 1)
 			b.log = "Враги связаны. +%d щита и +1 карта." % TOOL_WARD
 		"candlebearer":
-			adjust_candle(s, 2)
+			adjust_madness(s, -15)
 			b.ward = int(b.ward) + 6
 			for z in b.zones:
 				if not z.is_empty():
 					z.burn = int(z.burn) + 5
-			b.log = "Кадило дало 2 Света и 6 щита. На всех врагах по 5 огня."
+			b.log = "Кадило дало 6 щита и сняло 15 Морока. На всех врагах по 5 огня."
 		"sineater":
 			var ate := false
 			for i in b.hand.size():
@@ -1680,9 +1545,9 @@ func use_relic(s: Dictionary) -> bool:
 		"whisperer":
 			for idx in living_slots(b):
 				apply_blight(s, idx, 5)
-			adjust_candle(s, -1)
+			adjust_madness(s, 5)
 			b.will = int(b.will) + 1
-			b.log = "Багульник дал 5 яда всем. −1 Свет и +1 энергии."
+			b.log = "Багульник отравил всех. +1 энергии и +5 Морока."
 		"bellringer":
 			for idx in living_slots(b):
 				if b.zones[idx].is_empty(): # the rim's blow ran down the thread and felled it already
@@ -1709,14 +1574,12 @@ func _use_second_tool(s: Dictionary) -> void:
 			draw_cards(s, 1)
 			b.log = "Портновские ножницы: %s+1 карта!" % ("две карты сшиты, " if sewn else "")
 		"candlebearer":
-			var was := int(b.candle)
-			adjust_candle(s, mini(0, 2 - was))
-			var spent := maxi(0, was - int(b.candle))
 			for idx in living_slots(b):
-				damage_foe(s, idx, spent * SNUFFER_DMG, {}, true)
+				damage_foe(s, idx, SNUFFER_DMG, {}, true)
 			b.will = int(b.will) + 1
 			draw_cards(s, 1)
-			b.log = "Гасильник нанёс %d урона всем. +1 энергии и +1 карта." % (spent * SNUFFER_DMG)
+			adjust_madness(s, 20)
+			b.log = "Гасильник нанёс %d урона всем. +1 энергии и +1 карта." % SNUFFER_DMG
 		"sineater":
 			var sins := 5 + 3 * count_phobias(s)
 			for idx in living_slots(b):
@@ -1747,7 +1610,7 @@ func blight_wound(s: Dictionary, slot: int) -> void:
 	foe.hp = maxi(0, int(foe.hp) - int(foe.blight))
 	if int(foe.hp) == 0:
 		if foe.id in ["self_burner", "sun_thief"]:
-			adjust_candle(s, 2)
+			adjust_madness(s, -EMBER_CALM)
 		s.battle.zones[slot] = {}
 	else:
 		break_boss(s, foe)
@@ -1764,16 +1627,10 @@ func is_reacting(s: Dictionary, slot: int) -> bool:
 	var need := int(re.need)
 	match String(re["if"]):
 		"alone": return living_slots(s.battle).size() <= need
-		"light_low": return int(s.battle.candle) <= need
-		"light_high": return int(s.battle.candle) >= need
 		"ward": return int(s.battle.ward) >= need
 		"madness": return int(s.madness) >= need
 		"wounded": return is_wounded(foe)
 	return false
-
-# How much harder a foe hits from the dark. The Whisperer is at home there.
-func dark_attack(s: Dictionary) -> int:
-	return 0 if s.classId == "whisperer" else DARK_ATK
 
 func foe_move(s: Dictionary, slot: int) -> Dictionary:
 	var foe: Dictionary = s.battle.zones[slot]
@@ -1787,25 +1644,25 @@ func trait_text(foe: Dictionary) -> String:
 func _own_trait(foe: Dictionary) -> String:
 	match String(foe.id):
 		"birch_wolf": return "Раненый волк бьёт на 3 сильнее, когда у него остаётся половина ОЗ или меньше."
-		"self_burner": return "Гибель пепельника сразу возвращает 2 Света."
+		"self_burner": return "Гибель пепельника снимает 10 Морока."
 		"oklad_worm": return "Разбейте весь щит точильщика, чтобы ослабить его удар на 40%."
 		"white_silent": return "Молчальник не терпит шума: четвёртая и каждая следующая карта за ход усиливают его удар на 3."
-		"lamp_moth": return "Моль летит на огонь. При 4–5 Света её удары сильнее на 5."
+		"lamp_moth": return "Моль летит на огонь: пока вы на Лике, её удары сильнее на 3."
 		"ice_chorister": return "На Изнанке песнь слышнее: при Мороке от 50 удары Певчего сильнее на 3."
 		"mirror_bride": return "Невеста отражает Изнанку. При Мороке от 50 её удары сильнее на 4."
 		"boss_midnight_spinner":
-			var web := "Со второго хода Пряха связывает правую карту. Сохраните 4 Света к началу хода, чтобы сжечь кудель."
+			var web := "Со второго хода Пряха связывает правую карту, если вы на Изнанке. На Лике кудель сгорает."
 			return web if foe.phase2 else web + " При половине ОЗ получит 10 щита, ударит на 2 сильнее и подбросит Фобию."
 		"boss_drowned_bellringer":
 			var toll := "Каждый третий ход гремит набат. Встретьте его с 8 щита: удар слабее на 6 и без Морока."
-			return toll if foe.phase2 else toll + " При половине ОЗ погасит 1 Свет, получит 12 щита и сразу начнёт набат."
-		"sun_thief": return "Гибель вора сразу возвращает 2 Света."
+			return toll if foe.phase2 else toll + " При половине ОЗ получит 12 щита и сразу начнёт набат."
+		"sun_thief": return "Гибель вора снимает 10 Морока."
 		"straw_effigy": return "Солома горит: огонь жжёт чучело вдвойне."
 		"glass_abbot": return "Прямые удары слабее 10 ранят Игумена вполовину. Огонь и яд действуют как обычно."
 		"anchor_sailor": return "Бьёт через ход, зато страшно: пока поднимает якорь, копите щит."
 		"mirror_pilgrim": return "Он идёт вам навстречу с другой стороны: пока вы на Лике, его удары сильнее на 4."
 		"choir_cluster": return "Клирос поёт громче вместе: +3 к удару за каждого живого соседа."
-		"star_eater": return "Звездоед голоден во тьме: при 2 Света и меньше его удары сильнее на 4."
+		"star_eater": return "Звездоед голоден во тьме: пока вы на Изнанке, его удары сильнее на 4."
 		"boss_wolf_shepherd":
 			var pack := "Пока жив хоть один волк, удары и огонь по Пастуху слабее на 30%. Каждый третий приём зовёт волка."
 			return pack if foe.phase2 else pack + " При половине ОЗ позовёт волка сразу и станет бить на 2 сильнее."
@@ -1814,23 +1671,18 @@ func _own_trait(foe: Dictionary) -> String:
 			return tilt if foe.phase2 else tilt + " При половине ОЗ получит 12 щита и сразу поднимет Девятый вал."
 		"boss_white_mother":
 			var faces := "Лики сменяются каждый ход. Белый бьёт на 4 сильнее тех, кто на Изнанке, Чёрный — тех, кто на Лике."
-			return faces if foe.phase2 else faces + " При половине ОЗ: 14 щита, −1 Свет и +3 к удару."
+			return faces if foe.phase2 else faces + " При половине ОЗ: 14 щита и +3 к удару."
 		"boss_first_painter":
 			var tally := "Каждая карта масти, уже сыгранной в этот ход, усиливает его удар на 3."
 			return tally if foe.phase2 else tally + " При половине ОЗ: 16 щита, +3 к удару и Двойник в вашу колоду."
-		"boss_black_icon_tsar": return "Во второй фазе четвёртая и каждая следующая карта за ход усиливают ответ на 4." if foe.phase2 else "При половине ОЗ Шестикрыл погасит 2 Света, получит 14 щита и усилит удары на 3."
+		"boss_black_icon_tsar": return "Во второй фазе четвёртая и каждая следующая карта за ход усиливают ответ на 4." if foe.phase2 else "При половине ОЗ Шестикрыл получит 14 щита и усилит удары на 3."
 	return ""
-
-func iz_toll(s: Dictionary) -> int:
-	return IZ_ATK - (1 if has_omen(s, "mirror_frost") else 0)
 
 func enemy_intent(s: Dictionary, slot: int) -> Dictionary:
 	var b: Dictionary = s.battle
 	var foe: Dictionary = b.zones[slot]
 	if foe.is_empty():
 		return {}
-	var zlight := get_zone_lighting(int(b.candle), slot)
-	var shrouded := zlight == "dark" and not bool(foe.revealed) and not has_oklad(s, "seven_eyes")
 	var mv := foe_move(s, slot)
 	var atk := int(mv.get("val", 0))
 	var mad := int(mv.get("mad", 0))
@@ -1841,25 +1693,16 @@ func enemy_intent(s: Dictionary, slot: int) -> Dictionary:
 		var act_part := int(foe.get("actAtk", FOE_ATK_BONUS + (int(s.act) - 1) * ACT_ATK_STEP))
 		var vow_part := vow_attack(int(s.vow), int(s.act))
 		var rest := int(foe.get("enrageDmg", 0)) - act_part - vow_part
-		why.append("+%d сила акта" % act_part)
+		if act_part != 0: why.append("+%d сила акта" % act_part)
 		if vow_part > 0:
 			why.append("+%d за сложность" % vow_part)
 		if rest > 0:
-			why.append("+%d ярость" % rest) # the wager or a boss's second phase
+			why.append("+%d ярость" % rest) # a boss's second phase
 		elif rest < 0:
 			why.append("−%d измотан" % -rest)
-		if zlight == "dark":
-			var gloom := dark_attack(s)
-			atk += gloom
-			if gloom > 0:
-				why.append("+%d тьма" % gloom)
-		elif zlight == "lit" and int(b.candle) >= 4:
-			atk = maxi(1, atk - 2)
-			why.append("−2 яркий свет")
 		if is_iznanka(s):
-			var toll := iz_toll(s)
-			atk += toll
-			why.append("+%d Изнанка" % toll)
+			atk += IZ_ATK
+			why.append("+%d Изнанка" % IZ_ATK)
 		var plain := atk
 		match String(foe.id):
 			"birch_wolf":
@@ -1869,8 +1712,8 @@ func enemy_intent(s: Dictionary, slot: int) -> Dictionary:
 			"white_silent":
 				atk += 3 * maxi(0, int(b.playedThisTurn) - 3)
 			"lamp_moth":
-				if int(b.candle) >= 4:
-					atk += 5
+				if not is_iznanka(s):
+					atk += 3
 			"ice_chorister":
 				if is_iznanka(s):
 					atk += 3
@@ -1884,7 +1727,7 @@ func enemy_intent(s: Dictionary, slot: int) -> Dictionary:
 			"choir_cluster":
 				atk += 3 * (living_slots(b).size() - 1)
 			"star_eater":
-				if int(b.candle) <= 2:
+				if is_iznanka(s):
 					atk += 4
 			"boss_black_helmsman":
 				atk += mini(HELM_MAX, HELM_ATK * int(b.get("held", b.hand.size())))
@@ -1907,15 +1750,12 @@ func enemy_intent(s: Dictionary, slot: int) -> Dictionary:
 			atk = maxi(1, int(floor(atk * 0.6)))
 			why.append("−40% ослабление")
 	return {
-		"shrouded": shrouded,
-		"label": "??? · Во мгле" if shrouded else label,
-		"name": label, # what it really is, for the replay of the blow
+		"label": label,
 		"dmg": atk,
 		"ward": int(mv.get("ward", 0)),
 		"base": int(mv.get("val", 0)),
 		"why": why,
 		"mad": mad,
-		"light": int(mv.get("light", 0)),
 		"phobia": mv.has("phobia") or String(mv.get("type", "")) == "atk_web"
 	}
 
@@ -1927,7 +1767,7 @@ func forecast(s: Dictionary, hand_idx := -1, slot := 0) -> Dictionary:
 	trial.uid_seq = uid_seq
 	var copy := s.duplicate(true)
 	var zones: Array = copy.battle.zones
-	var report := {"ok": true, "incoming": 0, "heart": 0, "hidden": false, "foes": {}, "hp": int(s.hp)}
+	var report := {"ok": true, "incoming": 0, "heart": 0, "ward": int(s.battle.ward), "foes": {}, "hp": int(s.hp)}
 	if hand_idx >= 0:
 		var card: Dictionary = copy.battle.hand[hand_idx]
 		if not card.disguise.is_empty():
@@ -1938,11 +1778,10 @@ func forecast(s: Dictionary, hand_idx := -1, slot := 0) -> Dictionary:
 	for i in living_slots(s.battle):
 		var z: Dictionary = zones[i]
 		report.foes[i] = {"hp": int(z.get("hp", 0)), "ward": int(z.get("ward", 0))}
+	report.won = copy.battle.is_empty() and int(copy.hp) > 0 # the card itself ends the fight
 	if not copy.battle.is_empty():
 		trial.end_turn(copy, report)
-	if report.hidden:
-		report.incoming = -1
-	report.hp = int(copy.hp) if not report.hidden else -1
+	report.hp = int(copy.hp)
 	return report
 
 # One entry of the replay: who acted, what it did, and how everything stands after it
@@ -1950,7 +1789,7 @@ func _note_blow(s: Dictionary, slot: int, extra := {}) -> void:
 	if tape == null:
 		return
 	var b: Dictionary = s.battle
-	var beat := {"slot": slot, "hp": int(s.hp), "madness": int(s.madness), "ward": int(b.ward), "candle": int(b.candle), "zones": b.zones.duplicate(true)}
+	var beat := {"slot": slot, "hp": int(s.hp), "madness": int(s.madness), "ward": int(b.ward), "zones": b.zones.duplicate(true)}
 	beat.merge(extra)
 	tape.append(beat)
 
@@ -1983,6 +1822,8 @@ func end_turn(s: Dictionary, report := {}) -> void:
 		else:
 			b.discardPile.append(hc)
 	b.hand = kept
+	if not report.is_empty():
+		report.ward = int(b.ward) # what really meets the blows
 	_note_blow(s, -1)
 
 	if int(s.hp) <= 0:
@@ -2007,7 +1848,7 @@ func end_turn(s: Dictionary, report := {}) -> void:
 			foe.blight = maxi(0, int(foe.blight) - 1)
 			if int(foe.hp) == 0:
 				if foe.id in ["self_burner", "sun_thief"]:
-					adjust_candle(s, 2)
+					adjust_madness(s, -EMBER_CALM)
 				b.zones[idx] = {}
 				_note_blow(s, idx, {"fell": String(foe.name)})
 				continue
@@ -2015,10 +1856,7 @@ func end_turn(s: Dictionary, report := {}) -> void:
 		foe.ward = 0
 		var it := enemy_intent(s, idx)
 		if not report.is_empty():
-			if it.shrouded:
-				report.hidden = true
-			elif not report.hidden:
-				report.incoming += int(it.dmg)
+			report.incoming += int(it.dmg)
 		var mv := foe_move(s, idx)
 		var blocked := 0
 		var hurt := 0
@@ -2036,8 +1874,6 @@ func end_turn(s: Dictionary, report := {}) -> void:
 			foe.ward = int(foe.ward) + int(mv.ward)
 		if mv.has("mad"):
 			adjust_madness(s, int(it.mad))
-		if mv.has("light"):
-			adjust_candle(s, int(mv.light))
 		if mv.has("phobia"):
 			b.discardPile.append(make_card(String(mv.phobia)))
 		if String(mv.get("type", "")) == "atk_web":
@@ -2111,12 +1947,12 @@ func found_card(s: Dictionary, id: String, temper: int) -> Dictionary:
 		return make_card(id, "", temper)
 	return make_card(id, "moss" if temper >= int(TEMPER[2]) else "")
 
-func reward_cards(s: Dictionary, from_boss: bool, wager: bool, from_elite := false) -> Array:
+func reward_cards(s: Dictionary, from_boss: bool, from_elite := false) -> Array:
 	var pool := loot_offer(s)
 	var cards := []
 	for i in mini(3, pool.size()):
 		var nc := found_card(s, pool[i], temper_of(s, from_elite))
-		if from_boss or (wager and rng.randf() < 0.5):
+		if from_boss:
 			var seals := ["gold", "wax", "glass", "moss"]
 			nc.seal = seals[rng.randi_range(0, seals.size() - 1)]
 		cards.append(nc)
@@ -2136,7 +1972,7 @@ func reroll_reward(s: Dictionary) -> bool:
 	if s.reward.is_empty() or not pay(s, reroll_price(s)):
 		return false
 	s.reward.rerolls = int(s.reward.get("rerolls", 0)) + 1
-	s.reward.cards = reward_cards(s, bool(s.reward.advanceAct), bool(s.reward.bell), bool(s.reward.get("seam", false)))
+	s.reward.cards = reward_cards(s, bool(s.reward.advanceAct), bool(s.reward.get("seam", false)))
 	return true
 
 func restock_price(s: Dictionary) -> int:
@@ -2146,7 +1982,7 @@ func restock_shop(s: Dictionary) -> bool:
 	if not pay(s, restock_price(s)):
 		return false
 	var old: Dictionary = s.shop
-	open_shop(s, bool(old.get("disc", false)))
+	open_shop(s)
 	for k in ["purgePrice", "potions", "seamSold"]:
 		if old.has(k):
 			s.shop[k] = old[k]
@@ -2186,13 +2022,10 @@ func check_battle_end(s: Dictionary) -> bool:
 		return false
 
 	s.stats.battlesWon = int(s.stats.battlesWon) + 1
-	s.hp = mini(int(s.maxHp), int(s.hp) + int(VOW_WIN_HEAL[int(s.vow)]) + (5 if has_oklad(s, "hermit_lamp") else 0) + (3 if has_omen(s, "thaw") else 0))
+	s.hp = mini(int(s.maxHp), int(s.hp) + int(VOW_WIN_HEAL[int(s.vow)]) + (5 if has_oklad(s, "hermit_lamp") else 0))
 	if b.kind in ["elite", "boss"]:
 		var tally := "bosses" if b.kind == "boss" else "elites"
 		s.stats[tally] = int(s.stats.get(tally, 0)) + 1
-
-	if has_omen(s, "marked_road") and int(s.stats.battlesWon) % 3 == 0:
-		seal_random_card(s, ["gold", "wax", "blood", "glass", "moss"][rng.randi_range(0, 4)])
 
 	if b.kind == "boss" and int(s.act) >= LAST_ACT:
 		s.battle = {}
@@ -2209,32 +2042,18 @@ func go_deeper(s: Dictionary) -> void:
 	s.deep = true
 	s.winCounted = true # the icon is broken already: whatever waits behind it, this pilgrimage is won
 	if s.get("lantern", false):
-		s.baseLight = mini(5, int(s.baseLight) + 1)
-	_grant_reward(s, {"kind": "boss", "bellWager": false})
+		s.madness = maxi(0, int(s.madness) - 30)
+	_grant_reward(s, {"kind": "boss"})
 
 func _grant_reward(s: Dictionary, b: Dictionary) -> void:
-	var mult := 2 if bool(b.bellWager) else 1
-	var base_s := 50 if b.kind == "boss" else (ELITE_SILVER if b.kind == "elite" else 18)
-	var gain := base_s * mult
+	var gain := 50 if b.kind == "boss" else (ELITE_SILVER if b.kind == "elite" else FIGHT_SILVER)
 	if has_oklad(s, "raven_coin"):
 		gain = int(ceil(gain * 1.5))
 	if has_oklad(s, "torn_purse"):
 		gain /= 2
-	if has_omen(s, "long_night"):
-		gain = int(ceil(gain * 1.5))
-	elif has_omen(s, "fair_year"):
-		gain = int(ceil(gain * 0.8))
 	s.silver = int(s.silver) + gain
 
-	var seal_note := ""
-	if bool(b.bellWager) or s.pendingCombo == "ice_hole_elite":
-		var seals := ["gold", "wax", "blood", "glass", "moss"]
-		var won: String = seals[rng.randi_range(0, seals.size() - 1)]
-		var sealed := seal_random_card(s, won)
-		if sealed != "":
-			seal_note = "%s: печать на «%s»" % [DataScript.SEALS[won].name, sealed]
-
-	var cards := reward_cards(s, b.kind == "boss", bool(b.bellWager), b.kind == "elite")
+	var cards := reward_cards(s, b.kind == "boss", b.kind == "elite")
 
 	var ok_offer := {}
 	if (b.kind == "elite" or b.kind == "boss") and s.oklads.size() < 5:
@@ -2244,7 +2063,7 @@ func _grant_reward(s: Dictionary, b: Dictionary) -> void:
 
 	var adv: bool = String(b.kind) == "boss"
 	s.battle = {}
-	s.reward = {"silver": gain, "bell": bool(b.bellWager), "cards": cards, "oklad": ok_offer, "advanceAct": adv, "sealed": seal_note, "rerolls": 0, "temper": temper_of(s, b.kind == "elite"), "seam": b.kind == "elite", "picks": 2 if has_oklad(s, "torn_purse") else 1}
+	s.reward = {"silver": gain, "cards": cards, "oklad": ok_offer, "advanceAct": adv, "rerolls": 0, "temper": temper_of(s, b.kind == "elite"), "seam": b.kind == "elite", "picks": 2 if has_oklad(s, "torn_purse") else 1}
 	s.screen = "reward"
 
 func claim_reward(s: Dictionary, card_idx: int, take_oklad := true, show_chapter := false) -> void:
@@ -2270,14 +2089,12 @@ func claim_reward(s: Dictionary, card_idx: int, take_oklad := true, show_chapter
 	s.screen = "chapter" if (advanced and show_chapter) else "fate"
 	if to_seam:
 		s.screen = "stitch"
-		s.stitchBonusSeal = ""
 
 # A seam bought in the shop leads back to the counter; leaving without sewing returns the silver
 func buy_seam(s: Dictionary) -> bool:
 	if s.shop.get("seamSold", false) or not pay(s, SEAM_PRICE):
 		return false
 	s.seamPaid = SEAM_PRICE
-	s.stitchBonusSeal = ""
 	s.screen = "stitch"
 	return true
 
@@ -2288,13 +2105,12 @@ func stitch_in_workshop(s: Dictionary, idx_a: int, idx_b: int) -> Dictionary:
 	var cb: Dictionary = s.deck[idx_b]
 	if ca.isPhobia or cb.isPhobia:
 		return {}
-	var ch := stitch_cards(ca, cb, String(s.get("stitchBonusSeal", "")), s.classId == "stitcher")
+	var ch := stitch_cards(ca, cb, "", s.classId == "stitcher")
 	var hi := maxi(idx_a, idx_b)
 	var lo := mini(idx_a, idx_b)
 	s.deck.remove_at(hi)
 	s.deck.remove_at(lo)
 	s.deck.append(ch)
-	s.stitchBonusSeal = ""
 	s.stats.cardsStitched = int(s.stats.cardsStitched) + 1
 	s.stats.sewn = int(s.stats.get("sewn", 0)) + 1
 	if s.has("seamPaid"):
@@ -2326,8 +2142,7 @@ func forge_cards(s: Dictionary, idxs: Array) -> void:
 	for i in idxs:
 		s.deck[i].permBonus = int(s.deck[i].get("permBonus", 0)) + 3
 
-func open_shop(s: Dictionary, disc: bool) -> void:
-	var cheap := (0.75 if disc else 1.0) * (0.7 if has_omen(s, "fair_year") else 1.0)
+func open_shop(s: Dictionary) -> void:
 	var pool := loot_offer(s)
 	var offers := []
 	for i in mini(3, pool.size()):
@@ -2336,12 +2151,12 @@ func open_shop(s: Dictionary, disc: bool) -> void:
 			var seals := ["gold", "wax", "glass", "blood", "moss"]
 			nc.seal = seals[rng.randi_range(0, seals.size() - 1)]
 		var bp := 42 if nc.rarity == "rare" else (28 if nc.rarity == "uncommon" else 18)
-		offers.append({"card": nc, "price": int(round(bp * cheap)), "sold": false})
+		offers.append({"card": nc, "price": bp, "sold": false})
 	var avail := loot_oklads(s)
 	var ok_off := {}
 	if avail.size() > 0:
-		ok_off = {"oklad": avail[rng.randi_range(0, avail.size() - 1)].duplicate(true), "price": int(round(50 * cheap)), "sold": false}
-	s.shop = {"cards": offers, "okladOffer": ok_off, "purgePrice": 16 if disc else 24, "disc": disc, "restocks": 0, "potions": 0}
+		ok_off = {"oklad": avail[rng.randi_range(0, avail.size() - 1)].duplicate(true), "price": 50, "sold": false}
+	s.shop = {"cards": offers, "okladOffer": ok_off, "purgePrice": 24, "restocks": 0, "potions": 0}
 	s.screen = "shop"
 
 # A land of its own act tells its own stories, the next one on each pilgrimage; otherwise one is drawn
@@ -2401,7 +2216,6 @@ func resolve_event(s: Dictionary, choice_idx: int) -> String:
 	s.currentEvent = {}
 	if fx.get("go_stitch", false):
 		s.screen = "stitch"
-		s.stitchBonusSeal = ""
 	else:
 		leave_to_fate(s)
 	return " ".join(notes)
@@ -2428,8 +2242,6 @@ func _apply_event_fx(s: Dictionary, fx: Dictionary, notes: Array[String]) -> voi
 		adjust_madness(s, int(fx.madness))
 	if fx.has("lantern"):
 		s.lantern = fx.lantern
-	if fx.has("base_light"):
-		s.baseLight = clampi(int(s.baseLight) + int(fx.base_light), 0, 5)
 	if fx.has("seal"):
 		var sealed := seal_random_card(s, String(fx.seal))
 		if sealed != "":
@@ -2492,6 +2304,53 @@ func load_json(path: String) -> Dictionary:
 	var txt := FileAccess.get_file_as_string(path)
 	var parsed = JSON.parse_string(txt)
 	return revive_vectors(parsed) if typeof(parsed) == TYPE_DICTIONARY else {}
+
+# Runs saved before 0.5.0 had a second meter, the Light. Whatever a card did with it now moves the Morok
+# or is part of its damage, by the same measure as in data.gd. Safe to call on any run.
+func modernize_card(card: Dictionary) -> void:
+	for side in ["face", "reverse"]:
+		if not card.has(side):
+			continue
+		var fx: Dictionary = card[side].fx
+		var morok := int(fx.get("madness", 0)) - 5 * int(fx.get("light", 0))
+		if fx.has("light"):
+			fx.madness = morok
+		if fx.has("dmg"):
+			fx.dmg = int(fx.dmg) + roundi(int(fx.get("lightBonus", 0)) * 0.6) + int(fx.get("darkBonus", 0)) / 3
+		if fx.get("doubleBlightDark", false):
+			fx.blight = int(fx.get("blight", 0)) + 2
+		for gone in ["light", "lightBonus", "darkBonus", "doubleBlightDark"]:
+			fx.erase(gone)
+	if card.get("isPhobia", false) and DataScript.CARDS.has(card.get("id", "")):
+		card.onDraw = DataScript.CARDS[card.id].get("onDraw", {}).duplicate(true)
+	if not card.get("knot", {}).is_empty():
+		for known in DataScript.KNOT_SYNERGIES:
+			if known.id == card.knot.get("id", ""):
+				card.knot = known.duplicate(true)
+
+func modernize(s: Dictionary) -> void:
+	var piles := [s.get("deck", []), s.get("reward", {}).get("cards", []), s.get("shop", {}).get("cards", []).map(func(o): return o.card), [s.get("fallenEcho", {})]]
+	var b: Dictionary = s.get("battle", {})
+	for pile in ["hand", "drawPile", "discardPile", "exhaustPile"]:
+		piles.append(b.get(pile, []))
+	for pile in piles:
+		for card in pile:
+			modernize_card(card)
+			modernize_card(card.get("disguise", {}))
+	for foe in b.get("zones", []):
+		if not foe.is_empty():
+			foe.moves = DataScript.ENEMIES[foe.id].moves.duplicate(true)
+	for i in s.get("oklads", []).size():
+		for tpl in DataScript.OKLADS:
+			if tpl.id == s.oklads[i].id:
+				s.oklads[i] = tpl.duplicate(true)
+	for ev in DataScript.EVENTS:
+		if ev.id == s.get("currentEvent", {}).get("id", ""):
+			s.currentEvent = ev.duplicate(true)
+	for gone in ["baseLight", "omen", "pathBelt", "pendingCombo", "trailGift", "stitchBonusSeal"]:
+		s.erase(gone)
+	for gone in ["candle", "peekUsed", "bellWager", "snuffUntil"]:
+		b.erase(gone)
 
 # JSON stores Vector2i as "(x, y)" text; turn it back so saved runs can be drawn again.
 func revive_vectors(v):

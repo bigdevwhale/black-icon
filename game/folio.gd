@@ -8,7 +8,7 @@ const TOUCH_WORDS := [
 	["Клавиша F покажет другую сторону всей руки, правая кнопка — обе стороны одной карты.", "«Подсмотреть» покажет другую сторону всей руки, глаз на карте — обе стороны одной карты."],
 	["F покажет другую сторону руки. Правая кнопка — обе", "«Подсмотреть» покажет другую сторону руки. Глаз на карте — обе"],
 	["Клавиша F покажет", "«Подсмотреть» покажет"],
-	["Правая кнопка или «Светить»", "Глаз на карте или «Светить»"],
+	["Правая кнопка его разоблачит", "Глаз на карте его разоблачит"],
 	["Правая кнопка или глаз на карте", "Удерживайте карту"],
 	["проверяйте руку правой кнопкой", "проверяйте карты через значок глаза"],
 	["проверяйте правой кнопкой", "проверяйте через значок глаза"],
@@ -19,7 +19,7 @@ const TOUCH_WORDS := [
 	["Наведите на карту", "Удерживайте карту"],
 	[" Или клавиши 1–8, а цель меняет Tab.", ""],
 	["клавишей F или Esc", "кнопкой «Вернуться»"],
-	["F или Esc — вернуться", "«Вернуться» — справа"],
+	["F или Esc — вернуться", "«Вернуться» — слева"],
 	[", клавиша R.", "."],
 	[" [R]", ""], [" [F]", ""], [" [Esc]", ""], [" [F1]", ""], [" [F11]", ""]
 ]
@@ -53,7 +53,7 @@ var tongue = null
 const TOUCH_WORDS_EN := [
 	["Hover the card over an enemy", "Drag the card onto an enemy"],
 	["Press F to see the other side of the whole hand, right-click for both sides of one card", "“Peek” shows the other side of the whole hand, the eye on a card shows both sides of one card"],
-	["Right-click or “Shine”", "The eye on a card or “Shine”"],
+	["A right-click exposes it", "The eye on the card exposes it"],
 	["Right-click or the eye on a card", "Hold a card"],
 	["check your hand with a right-click", "tap the eye on each card to check it"],
 	["check it with a right-click", "tap its eye icon to check it"],
@@ -63,7 +63,7 @@ const TOUCH_WORDS_EN := [
 	["Hover over an enemy", "Drag to an enemy"],
 	["Hover over a card", "Hold a card"],
 	[" Or use keys 1–8, and Tab to change the target.", ""],
-	["F or Esc to return", "“Return” is on the right"],
+	["F or Esc to return", "“Return” is on the left"],
 	["return with F or Esc", "press “Return”"],
 	["Return with F or Esc", "Press “Return”"],
 	["Click or Space", "Tap"],

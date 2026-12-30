@@ -45,7 +45,7 @@ func _init() -> void:
 			eng.resolve_event(re, ci)
 			assert(re.currentEvent.is_empty() and String(re.screen) in ["fate", "stitch"])
 			for key in ev.choices[ci].fx:
-				assert(key in ["chance", "win", "lose", "heal", "hp", "max_hp", "silver", "madness", "base_light", "seal", "phobia", "purge_phobia", "oklad", "echo", "add_card", "bonus", "go_stitch", "lantern", "temper_all"])
+				assert(key in ["chance", "win", "lose", "heal", "hp", "max_hp", "silver", "madness", "seal", "phobia", "purge_phobia", "oklad", "echo", "add_card", "bonus", "go_stitch", "lantern", "temper_all"])
 	for act in DataScript.ELITE_SETS:
 		for foes in DataScript.ELITE_SETS[act]:
 			for fid in foes:
@@ -53,18 +53,9 @@ func _init() -> void:
 	assert(eng.card_drawbacks(eng.make_card("board_strike"), true)[0].text == "+6")
 	assert(eng.card_drawbacks(eng.make_card("board_strike"), false).is_empty())
 
-	# 2. Verify Candle Zones, Shrouded Intents, Peek & Iznanka Flip
+	# 2. Verify the flip of the hand by the candle
 	var run := eng.create_run("stitcher", 0)
 	eng.start_battle(run, "normal")
-	run.battle.candle = 2
-	assert(eng.get_zone_lighting(2, 0) == "lit")
-	assert(eng.get_zone_lighting(2, 1) == "dusk")
-	assert(eng.get_zone_lighting(2, 2) == "dark")
-	run.battle.zones[2] = run.battle.zones[0].duplicate(true)
-	assert(bool(eng.enemy_intent(run, 2).shrouded) == true)
-	assert(eng.peek_enemy(run, 2) == true)
-	assert(bool(eng.enemy_intent(run, 2).shrouded) == false)
-
 	run.madness = 40
 	assert(eng.is_iznanka(run) == false)
 	eng.snuff_candle(run)

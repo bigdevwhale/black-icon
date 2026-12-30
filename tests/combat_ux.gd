@@ -17,21 +17,24 @@ func eng_run_plain() -> Dictionary:
 func _test() -> void:
 	eng.rng.seed = 481
 	var r := eng.create_run("stitcher")
-	eng.start_battle(r, "normal", "", ["poludnitsa", "swamp_ikotka"]) # neither answers bright light
-	r.battle.candle = 4
-	var attack := int(eng.enemy_intent(r, 0).dmg)
-	r.battle.candle = 3
-	assert(eng.enemy_intent(r, 0).dmg == attack + 2)
-	assert(eng.snuff_candle(r))
-	assert(r.battle.will == 4 and r.battle.nextWill == -1)
-	assert(eng.forecast(r).hidden and eng.forecast(r).hp == -1)
-	eng.end_turn(r)
-	r.battle.candle = 5
-	assert(r.battle.will == 2 and not eng.can_snuff(r))
-	eng.begin_turn(r)
-	assert(eng.can_snuff(r))
-	r.battle.candle = 1
+	eng.start_battle(r, "normal", "", ["poludnitsa", "swamp_ikotka", "birch_wolf"])
+	# One deed of the candle a turn, chosen by the side of the hand; both only move the Morok.
+	r.madness = 20
+	assert(eng.can_snuff(r) and not eng.can_kindle(r) and not eng.kindle_blood(r))
+	assert(eng.snuff_candle(r) and r.battle.will == 4 and r.battle.nextWill == 0 and r.madness == 40)
 	assert(not eng.snuff_candle(r))
+	r.madness = 60
+	assert(not eng.can_kindle(r)) # already used this turn
+	r.battle.candleUsed = false
+	var blood := int(r.hp)
+	assert(not eng.can_snuff(r) and eng.kindle_blood(r) and r.hp == blood - 3 and r.madness == 40)
+	# Every foe shows its blow, wherever it stands, and the forecast is always exact.
+	for slot in 3:
+		assert(int(eng.enemy_intent(r, slot).dmg) + int(eng.enemy_intent(r, slot).ward) > 0)
+	assert(eng.forecast(r).hp >= 0 and eng.forecast(r).incoming > 0)
+	# The flame only pictures the Morok.
+	assert([0, 20, 50, 99, 100].map(func(v): return eng.flame_of({"madness": v})) == [5, 4, 3, 1, 0])
+	_test_old_save()
 
 	var meta := {}
 	var rec := Mastery.record(meta, "stitcher")
@@ -61,7 +64,6 @@ func _test() -> void:
 			var test := eng.create_run("stitcher")
 			eng.start_battle(test, "normal")
 			test.madness = side
-			test.battle.candle = 5
 			test.battle.hand = [eng.make_card(cid)]
 			test.battle.will = 9
 			test.battle.zones[1].threaded = true
@@ -81,8 +83,7 @@ func _test() -> void:
 				test.battle.drawPile = []
 				test.battle.discardPile = []
 				eng.end_turn(test)
-			if not forecast.hidden:
-				assert(test.hp == forecast.hp)
+			assert(test.hp == forecast.hp)
 			cases += 1
 	var boss_run := eng.create_run("stitcher")
 	eng.start_battle(boss_run, "boss", "boss_drowned_bellringer")
@@ -98,11 +99,12 @@ func _test() -> void:
 	var base := int(eng.enemy_intent(boss_run, 0).dmg)
 	boss_run.battle.playedThisTurn = 5
 	assert(boss.phase2 and eng.enemy_intent(boss_run, 0).dmg == base + 8)
-	eng.start_battle(boss_run, "boss", "boss_midnight_spinner")
-	boss_run.battle.candle = 5
-	boss_run.battle.hand.clear()
-	eng.begin_turn(boss_run)
-	assert(not boss_run.battle.hand.back().webbed)
+	for side in [10, 60]: # the tow burns on the Face and holds on the Reverse
+		eng.start_battle(boss_run, "boss", "boss_midnight_spinner")
+		boss_run.madness = side
+		boss_run.battle.hand.clear()
+		eng.begin_turn(boss_run)
+		assert(boss_run.battle.hand.back().webbed == (side == 60))
 
 	# Discounts keep a paid Chimera at 1 Will, and needles stop scaling at the cap.
 	var sewn := eng.create_run("stitcher")
@@ -217,7 +219,7 @@ func _test() -> void:
 	eng.add_oklad(wolf, "wolf_frame")
 	eng.start_battle(wolf, "normal")
 	var strike := eng.make_card("board_strike")
-	assert(eng.scaled_power(wolf, strike, 7, "dmg", "dusk", true) == eng.scaled_power(wolf, strike, 7, "dmg", "dusk") + 4)
+	assert(eng.scaled_power(wolf, strike, 7, "dmg", true) == eng.scaled_power(wolf, strike, 7, "dmg") + 4)
 
 	_test_replay_content(eng)
 	# The Reverse: a run that has not met it by its third fight in act 1 is shown it once, others are left alone.
@@ -234,26 +236,26 @@ func _test() -> void:
 	for n in 60:
 		assert(eng.loot_offer(omen).slice(0, 3).any(func(k): return int(Data.CARDS[k].cost) != 1))
 		assert(eng.loot_offer(omen).size() == eng.loot_cards(omen).size())
-	# The crimson trail always says what it gave.
-	for land in Data.LANDS.filter(func(l): return l.has("comboTag")):
-		var walk := eng.create_run("stitcher")
-		walk.pathBelt = [{"id": "x", "name": "x", "tag": land.comboTag, "synergy": false}]
-		walk.landChoices = [land.duplicate(true)]
-		eng.choose_land(walk, 0)
-		assert(String(walk.trailGift) != "")
+	# Talismans of the two sides
+	for pair in [["old_believer_crown", 3, 0], ["seven_eyes", 0, 4]]:
+		var sided := eng.create_run("stitcher")
+		var plain_hit := eng.make_card("board_strike")
+		eng.add_oklad(sided, pair[0])
+		for n in 2:
+			sided.madness = [10, 60][n]
+			assert(eng.scaled_power(sided, plain_hit, 7, "dmg") == 7 + pair[n + 1])
 	# The forecast names the Ward that the wax heart will add, and still tells the truth.
 	var waxen := eng.create_run("stitcher")
 	eng.add_oklad(waxen, "beeswax_heart")
 	eng.start_battle(waxen, "normal")
-	waxen.battle.candle = 5
 	waxen.battle.hand = []
 	var told := eng.forecast(waxen)
 	assert(int(told.heart) == 15 and int(told.hp) == int(waxen.hp) - maxi(0, int(told.incoming) - 15))
 	assert(int(eng.forecast(eng_run_plain()).heart) == 0)
 
 	# Foes that answer the player: shown at once, struck as shown, never twice in a row.
-	var reacting := {"birch_wolf": {}, "swamp_ikotka": {"candle": 1}, "poludnitsa": {"ward": 10}, "bannik": {"candle": 4}, "drowned_deacon": {"madness": 55}, "self_burner": {"hurt": true}, "raven_sexton": {"candle": 5},
-		"ice_weeper": {"candle": 1}, "censer_bat": {"candle": 4}, "forest_mother": {"hurt": true}, "salt_widow": {"ward": 14}}
+	var reacting := {"birch_wolf": {}, "poludnitsa": {"ward": 10}, "drowned_deacon": {"madness": 55}, "self_burner": {"hurt": true},
+		"forest_mother": {"hurt": true}, "salt_widow": {"ward": 14}}
 	for id in Data.ENEMIES:
 		assert(Data.ENEMIES[id].has("react") == reacting.has(id))
 	for id in reacting:
@@ -263,14 +265,12 @@ func _test() -> void:
 		foe.id = id
 		foe.moves = Data.ENEMIES[id].moves.duplicate(true)
 		foe.moveIdx = 0
-		duel.battle.candle = 3
 		duel.madness = 20
 		if id != "birch_wolf":
 			assert(not eng.is_reacting(duel, 0))
 		else:
 			duel.battle.zones[1] = {}
 			duel.battle.zones[2] = {}
-		duel.battle.candle = reacting[id].get("candle", 3)
 		duel.battle.ward = reacting[id].get("ward", 0)
 		duel.madness = reacting[id].get("madness", 20)
 		if reacting[id].has("hurt"):
@@ -281,7 +281,7 @@ func _test() -> void:
 		duel.battle.hand = []
 		var seen_hp: Dictionary = eng.forecast(duel)
 		eng.end_turn(duel)
-		assert(seen_hp.hidden or int(duel.hp) == int(seen_hp.hp))
+		assert(int(duel.hp) == int(seen_hp.hp))
 		assert(foe.reacted and int(foe.moveIdx) == 0 and not foe.has("answer") and not eng.is_reacting(duel, 0))
 	# Both tools guard, and the brush picks the strongest unsealed card rather than the first.
 	for who in ["iconographer", "stitcher"]:
@@ -306,7 +306,7 @@ func _test() -> void:
 	var rich := eng.create_run("stitcher")
 	rich.silver = 200
 	rich.hp = 20
-	eng.open_shop(rich, false)
+	eng.open_shop(rich)
 	var goods: Array = rich.shop.cards.map(func(o): return o.card.uid)
 	assert(eng.restock_shop(rich) and int(rich.silver) == 180 and eng.restock_price(rich) == 40)
 	assert(rich.shop.cards.map(func(o): return o.card.uid) != goods)
@@ -317,7 +317,7 @@ func _test() -> void:
 	assert(eng.restock_shop(rich) and int(rich.shop.purgePrice) == 36 and eng.potion_price(rich) == 60) # new goods do not reset prices
 	rich.hp = rich.maxHp
 	assert(not eng.buy_potion(rich) and int(rich.silver) == 86)
-	rich.reward = {"silver": 0, "bell": false, "cards": eng.reward_cards(rich, false, false), "oklad": {}, "advanceAct": false, "sealed": ""}
+	rich.reward = {"silver": 0, "cards": eng.reward_cards(rich, false), "oklad": {}, "advanceAct": false}
 	assert(eng.reroll_reward(rich) and int(rich.silver) == 71 and eng.reroll_price(rich) == 30 and rich.reward.cards.size() == 3)
 	rich.silver = 29
 	assert(not eng.reroll_reward(rich) and int(rich.silver) == 29)
@@ -339,15 +339,14 @@ func _test() -> void:
 		won.hp = 20
 		won.battle.zones = [{}, {}, {}]
 		assert(eng.check_battle_end(won) and int(won.hp) == (24 if v == 3 else 20))
-	# The dark is no threat to the Whisperer; everybody else pays for it, and the forecast agrees.
+	# Every poison of the Whisperer lands one stronger, and her cards say so.
 	for who in ["whisperer", "stitcher"]:
-		var night := eng.create_run(who)
-		eng.start_battle(night, "normal")
-		night.battle.zones[0].id = "oklad_worm"
-		night.battle.candle = 1
-		var dusk := int(eng.enemy_intent(night, 0).dmg)
-		night.battle.candle = 0
-		assert(int(eng.enemy_intent(night, 0).dmg) - dusk == (0 if who == "whisperer" else 4))
+		var fen := eng.create_run(who)
+		eng.start_battle(fen, "normal")
+		var more := 1 if who == "whisperer" else 0
+		eng.apply_blight(fen, 0, 4)
+		assert(int(fen.battle.zones[0].blight) == 4 + more)
+		assert(eng.effect_rows(fen, eng.make_card("viper_knot"), false).any(func(row): return row[1] == "%d яда" % (9 + more)))
 	for cls in Data.CLASSES:
 		assert(cls.deck.size() + (1 if cls.stitch.size() == 2 else 0) == 10)
 		if cls.stitch.size() == 2: # the first Chimera is paid in full
@@ -465,7 +464,6 @@ func _test() -> void:
 	ui._trigger_action("pick_intro_choice", 0)
 	ui._enter_chosen_land(0)
 	ui.s.battle.hand = [ui.s.deck.back().duplicate(true)]
-	ui.s.battle.candle = 5
 	ui.s.battle.zones[0].hp = 60
 	var dmg := int(eng.card_face_chips(ui.s, ui.s.battle.hand[0], false)[0].text)
 	assert(60 - eng.forecast(ui.s, 0, 0).foes[0].hp == dmg)
@@ -563,7 +561,7 @@ func _test() -> void:
 			guided.stats.battlesWon = 1
 			eng.start_battle(guided, "normal")
 			assert("+".join(guided.metSets.slice(1)) != "+".join(Rules.FIRST_FIGHT))
-	# The frame of the first lesson holds every foe whole, and the wager waits for the fourth fight
+	# The frame of the first lesson holds every foe whole, and the lessons take three fights
 	for foes in [["birch_wolf"], Rules.FIRST_FIGHT, ["swamp_ikotka", "swamp_ikotka", "swamp_ikotka"]]:
 		ui.start_new_run(true)
 		ui.eng.start_battle(ui.s, "normal")
@@ -574,12 +572,12 @@ func _test() -> void:
 		for i in foes.size():
 			assert(frame.encloses(Rect2(spots[i].x - 131, 64, 262, 249)))
 	ui.start_new_run(true)
-	for n in [1, 2, 3, 4]:
+	for n in [1, 2, 3]:
 		ui.s.landChoices = [eng.land_tpl("woods_ambush")]
 		ui._enter_chosen_land(0)
 		assert(ui._lesson_stage() == n)
 	ui.s.tutorial = false
-	assert(ui._lesson_stage() == 4)
+	assert(ui._lesson_stage() == 3)
 	ui.toast_queue.clear()
 	# A refusal is written down whichever way it is given, and can be taken back
 	for way in ["toggle_tutorial_pref", "tutorial_dismiss", "toggle_run_tutorial"]:
@@ -594,7 +592,7 @@ func _test() -> void:
 	ui.tutorial_wanted = false
 	ui.meta.runs = 0
 	ui.start_new_run()
-	assert(ui.s.firstRun and not ui.s.tutorial and ui._lesson_stage() == 4)
+	assert(ui.s.firstRun and not ui.s.tutorial and ui._lesson_stage() == 3)
 	ui.eng.start_battle(ui.s, "normal")
 	assert(ui.s.metSets == ["+".join(Rules.FIRST_FIGHT)])
 	ui.start_new_run()
@@ -687,7 +685,7 @@ func _test() -> void:
 	var before := JSON.stringify(talk.s)
 	talk._trigger_action("click_enemy", foes[0])
 	assert(talk.overlay == "foe" and talk.foe_slot == foes[0])
-	talk._trigger_action("open_term", "zones")
+	talk._trigger_action("open_term", "madness")
 	assert(talk.overlay == "term")
 	talk._trigger_action("open_term", "blight")
 	talk._close_overlay()
@@ -708,7 +706,6 @@ func _test() -> void:
 		foe.id = bid
 		foe.hp = 1
 		talk.s.madness = 60
-		talk.s.battle.candle = 5
 		var it: Dictionary = eng.enemy_intent(talk.s, foes[0])
 		var sum := int(it.base)
 		for part in it.why:
@@ -742,7 +739,7 @@ func _test() -> void:
 		var now: AudioStreamPlayer = ui.snd.music_a if ui.snd.active_slot == 0 else ui.snd.music_b
 		assert(now.playing and now.stream == ui.snd.tracks[id])
 	ui.snd.muted = true
-	print("PASS: %d card faces, forecast isolation, candle, bosses, mastery, F, resume" % cases)
+	print("PASS: %d card faces, forecast isolation, Morok, bosses, mastery, F, resume" % cases)
 	ui.set_process(false)
 	for player in ui.snd.get_children():
 		if player is AudioStreamPlayer:
@@ -816,7 +813,7 @@ func _test_card_help(ui) -> void:
 	ui.lang = "ru"
 	ui.touch = false
 
-# What makes one pilgrimage differ from another: masters, omens, own cards, oklads that bend the rules, the way behind the icon
+# What makes one pilgrimage differ from another: masters, own cards, oklads that bend the rules, the way behind the icon
 func _test_replay_content(eng) -> void:
 	var arena := func(who: String, cards: Array, foes := ["oklad_worm", "oklad_worm"]) -> Dictionary:
 		var r: Dictionary = eng.create_run(who)
@@ -826,7 +823,6 @@ func _test_replay_content(eng) -> void:
 		r.battle.discardPile = []
 		r.battle.will = 9
 		r.madness = 10
-		r.battle.candle = 3
 		return r
 
 	# Own cards: five for each pilgrim, offered to nobody else, and every one of them can be played on both sides
@@ -854,7 +850,7 @@ func _test_replay_content(eng) -> void:
 	assert(int(r.battle.zones[0].hp) == hp - 26 and int(r.battle.zones[0].burn) == 5)
 	r = arena.call("whisperer", ["rot_bloom"])
 	eng.play_card(r, 0, 0)
-	assert(int(r.battle.zones[0].blight) == 6 and int(r.battle.zones[1].blight) == 3)
+	assert(int(r.battle.zones[0].blight) == 7 and int(r.battle.zones[1].blight) == 3)
 	r = arena.call("bellringer", ["bell_ram", "three_strikes"])
 	r.battle.ward = 6
 	hp = r.battle.zones[0].hp
@@ -915,7 +911,7 @@ func _test_replay_content(eng) -> void:
 	r.battle.zones = [{}, {}, {}]
 	eng.check_battle_end(r)
 	var before: int = r.deck.size()
-	assert(int(r.reward.silver) == 9)
+	assert(int(r.reward.silver) == 11)
 	eng.claim_reward(r, 1)
 	assert(r.screen == "reward" and r.reward.cards.size() == 2)
 	eng.claim_reward(r, 1)
@@ -933,7 +929,6 @@ func _test_replay_content(eng) -> void:
 	eng.end_turn(r)
 	assert(r.battle.zones[1].id == "birch_wolf" and int(r.battle.zones[1].moveIdx) == 0 and not r.battle.zones[1].has("fresh"))
 	eng.start_battle(r, "boss", "boss_black_helmsman")
-	r.battle.candle = 5
 	var full: int = eng.enemy_intent(r, 0).dmg
 	r.battle.hand = []
 	assert(full - int(eng.enemy_intent(r, 0).dmg) == eng.HELM_MAX)
@@ -957,28 +952,25 @@ func _test_replay_content(eng) -> void:
 		for n in 12:
 			r = eng.create_run("bellringer")
 			eng.start_battle(r, "boss", bid)
-			r.battle.candle = 5
 			r.battle.zones[0].moveIdx = n
 			r.madness = 60 if n % 2 == 0 else 10
 			var told: Dictionary = eng.forecast(r)
 			eng.end_turn(r)
-			assert(told.hidden or int(told.hp) == maxi(0, int(r.hp)))
+			assert(int(told.hp) == maxi(0, int(r.hp)))
 
-	# Masters differ from the last pilgrimage; the plan and the omen survive a save
+	# Masters differ from the last pilgrimage; the plan survives a save
 	r = eng.create_run("stitcher")
 	var last: Array = r.bosses
 	eng.plan_bosses(r, last)
 	for i in 3:
 		assert(r.bosses[i] != last[i] and Data.BOSSES[i + 1].has(r.bosses[i]))
-	for id in Data.OMENS:
-		r = eng.create_run("stitcher")
-		eng.set_omen(r, id)
-		eng.start_battle(r, "elite")
-		r = eng.revive_vectors(JSON.parse_string(JSON.stringify(r)))
-		eng.end_turn(r)
-		r.hp = 40
-		r.battle.zones = [{}, {}, {}]
-		assert(eng.check_battle_end(r) and r.screen == "reward")
+	r = eng.create_run("stitcher")
+	eng.start_battle(r, "elite")
+	r = eng.revive_vectors(JSON.parse_string(JSON.stringify(r)))
+	eng.end_turn(r)
+	r.hp = 40
+	r.battle.zones = [{}, {}, {}]
+	assert(eng.check_battle_end(r) and r.screen == "reward")
 
 	# Cards found later come tempered, an elite's more so, and other cards for silver keep it
 	for act in [1, 2, 3, 4]:
@@ -988,7 +980,7 @@ func _test_replay_content(eng) -> void:
 		for id in ["board_strike", "linen_ward", "iron_knell"]:
 			assert(int(eng.found_card(smith, id, eng.temper_of(smith)).permBonus) == eng.TEMPER[act])
 		assert(eng.found_card(smith, "viper_knot", 3).seal == "" and eng.found_card(smith, "rot_bloom", 3).seal == "moss")
-		eng._grant_reward(smith, {"kind": "elite", "bellWager": false})
+		eng._grant_reward(smith, {"kind": "elite"})
 		var tempered := func(c) -> bool: return int(c.permBonus) == eng.TEMPER[act] + eng.ELITE_TEMPER or not ["dmg", "allDmg", "ward"].any(func(k): return c.face.fx.has(k))
 		assert(smith.reward.cards.all(tempered) and eng.reroll_reward(smith) and smith.reward.cards.all(tempered))
 	# A seam instead of an elite's card, and a paid one that gives the silver back if nothing is sewn
@@ -996,7 +988,7 @@ func _test_replay_content(eng) -> void:
 	assert(r.screen == "stitch")
 	eng.leave_to_fate(r)
 	r.silver = 100
-	eng.open_shop(r, false)
+	eng.open_shop(r)
 	assert(eng.buy_seam(r) and r.screen == "stitch" and int(r.silver) == 60)
 	eng.leave_to_fate(r)
 	assert(r.screen == "shop" and int(r.silver) == 100)
@@ -1151,11 +1143,18 @@ func _test_touch() -> void:
 	var plain := func(id: String) -> Rect2:
 		return ui.hitboxes.filter(func(h): return h.id == id)[0].rect
 	var seal: Rect2 = plain.call("end_turn")
-	var blood: Rect2 = plain.call("kindle_blood")
 	var snuff: Rect2 = plain.call("snuff_candle")
-	assert(blood.position.y - snuff.end.y >= 20.0)
+	assert(not ui.hitboxes.any(func(h): return h.id == "kindle_blood")) # one button, one deed
+	assert(plain.call("toggle_flip").position.y - snuff.end.y >= 20.0)
 	assert(ui._button_at(ui._finger_spot(snuff.end + Vector2(8, -20))) == "snuff_candle")
-	assert(ui._button_at(ui._finger_spot(blood.end + Vector2(8, -10))) == "")
+	ui.s.madness = 60
+	ui.queue_redraw()
+	await process_frame
+	await process_frame
+	var blood: Rect2 = plain.call("kindle_blood")
+	assert(blood == snuff and not ui.hitboxes.any(func(h): return h.id == "snuff_candle"))
+	assert(ui._button_at(ui._finger_spot(blood.end + Vector2(8, -20))) == "")
+	ui.s.madness = 10
 	# The seal asks once while there is Will and a card for it
 	assert(int(ui.s.battle.will) > 0)
 	var turn := int(ui.s.battle.turn)
@@ -1197,15 +1196,15 @@ func _test_replay_ui() -> void:
 	ui.meta.runs = 0
 	ui.meta.wins = 0
 	ui.start_new_run()
-	assert(ui.s.get("omen", "") == "" and not ui.s.deepOpen and ui.eng.boss_of(ui.s, 1) == "boss_midnight_spinner")
+	assert(not ui.s.deepOpen and ui.eng.boss_of(ui.s, 1) == "boss_midnight_spinner")
 	ui.meta.wins = 1
 	var before := []
-	for n in 6: # masters and omens change from one pilgrimage to the next
+	for n in 6: # masters change from one pilgrimage to the next
 		ui.start_new_run()
-		assert(ui.s.deepOpen and Data.OMENS.has(ui.s.omen))
+		assert(ui.s.deepOpen)
 		if not before.is_empty():
-			assert(before[0] != ui.s.omen and before[1] != ui.s.bosses[0])
-		before = [ui.s.omen, ui.s.bosses[0]]
+			assert(before[0] != ui.s.bosses[0])
+		before = [ui.s.bosses[0]]
 	ui._trigger_action("pick_intro_choice", 0)
 
 	ui.eng.start_battle(ui.s, "elite")
@@ -1217,7 +1216,7 @@ func _test_replay_ui() -> void:
 	assert(ui.s.screen == "fate")
 
 	ui.s.silver = 50
-	ui.eng.open_shop(ui.s, false)
+	ui.eng.open_shop(ui.s)
 	ui.s.hp = 20
 	ui._trigger_action("buy_seam", null)
 	assert(ui.s.screen == "stitch" and int(ui.s.silver) == 10)
@@ -1250,7 +1249,6 @@ func _test_replay_ui() -> void:
 
 	for way in ["dawn", "deep"]:
 		ui.start_new_run()
-		ui.s.oklads = [] # the omen may give a purse that takes two cards of a reward
 		ui.s.act = 3
 		ui.eng.start_battle(ui.s, "boss", ui.eng.boss_of(ui.s, 3))
 		ui.s.battle.zones = [{}, {}, {}]
@@ -1284,6 +1282,28 @@ func _test_replay_ui() -> void:
 			DirAccess.remove_absolute(ProjectSettings.globalize_path(f))
 	ui.queue_free()
 
+# A run saved by 0.4 carries the old Light on its cards, foes and in the fight itself
+func _test_old_save() -> void:
+	var old := eng.create_run("stitcher")
+	eng.start_battle(old, "normal", "", ["swamp_ikotka", "poludnitsa"])
+	old.merge({"baseLight": 3, "omen": "thaw", "pathBelt": [], "pendingCombo": "", "stitchBonusSeal": ""})
+	old.battle.merge({"candle": 2, "peekUsed": false, "bellWager": true, "snuffUntil": 0})
+	var card := eng.make_card("candle_prayer")
+	card.face.fx = {"light": 1, "ward": 5, "draw": 1, "madness": -8}
+	var hit := eng.make_card("two_finger_sign")
+	hit.face.fx = {"dmg": 13, "ward": 7, "lightBonus": 6}
+	old.battle.hand = [card, hit]
+	old.battle.zones[0].moves = [{"type": "atk_dark", "val": 5, "light": -1, "label": "Сырой плевок"}]
+	old = eng.revive_vectors(JSON.parse_string(JSON.stringify(old)))
+	for again in 2: # safe to repeat
+		eng.modernize(old)
+		assert(not old.has("baseLight") and not old.has("omen") and not old.battle.has("candle"))
+		assert(int(old.battle.hand[0].face.fx.madness) == int(Data.CARDS.candle_prayer.face.fx.madness) and not old.battle.hand[0].face.fx.has("light"))
+		assert(int(old.battle.hand[1].face.fx.dmg) == int(Data.CARDS.two_finger_sign.face.fx.dmg))
+		assert(int(old.battle.zones[0].moves[0].mad) == 5)
+	assert(eng.play_card(old, 0, 0).ok)
+	eng.end_turn(old)
+
 # Second kits, the pull of the Reverse and the price of a black fit
 func _test_kits() -> void:
 	var eng := Rules.new()
@@ -1298,7 +1318,6 @@ func _test_kits() -> void:
 		var foe: Dictionary = r.battle.zones[0]
 		var hp := int(foe.hp)
 		r.battle.ward = 0
-		r.battle.candle = 5
 		r.madness = 40
 		foe.blight = 4
 		foe.ward = 0
@@ -1309,7 +1328,7 @@ func _test_kits() -> void:
 		match String(cls.id):
 			"iconographer": assert(int(r.madness) >= 50 and int(r.battle.ward) >= 8 and int(r.battle.will) == will + 1)
 			"stitcher": assert(int(r.battle.will) == will and r.battle.hand.any(func(c): return c.stitched) and left.size() == 2)
-			"candlebearer": assert(int(r.battle.candle) == 2 and int(foe.hp) == hp - 3 * Rules.SNUFFER_DMG)
+			"candlebearer": assert(int(r.madness) == 60 and int(foe.hp) == hp - Rules.SNUFFER_DMG)
 			"sineater": assert(int(foe.hp) == hp - 5 - 3 * sins and sins > 0 and int(r.madness) == 20)
 			"whisperer": assert(int(foe.hp) == hp - 4 and int(foe.blight) == 4)
 			"bellringer": assert(int(r.battle.ward) == 10 and int(foe.hp) == hp - 5)
@@ -1326,7 +1345,6 @@ func _test_kits() -> void:
 		p.battle.hand = []
 		p.battle.drawPile = []
 		p.battle.discardPile = []
-		p.battle.candle = 5
 		p.battle.ward = 99
 		p.battle.zones[0].reacted = true # a lone wolf would answer with another move
 		p.battle.zones[0].moveIdx = 1 if start == 45 else 0 # the howl of 10 Morok carries 45 over the edge
@@ -1334,8 +1352,8 @@ func _test_kits() -> void:
 		var seen: Dictionary = eng.forecast(p)
 		var hp0 := int(p.hp)
 		eng.end_turn(p)
-		if start == 95: # the fit leaves a phobia behind, and it may be drawn at once
-			assert(int(p.madness) >= Rules.FIT_LEFT and int(p.madness) < 50)
+		if start == 95:
+			assert(int(p.madness) == Rules.FIT_LEFT)
 		else:
 			assert(int(p.madness) == {20: 20, 45: 55, 55: 55 + Rules.IZ_PULL}[start])
 		assert(int(p.hp) == hp0 - (Rules.FIT_HURT if start == 95 else 0) and int(seen.hp) == int(p.hp))
@@ -1363,15 +1381,11 @@ func _test_first_sight() -> void:
 	ui.resume_saved_run()
 	assert(int(ui.s.kit) == 1)
 	ui.s.screen = "fate"
-	ui.eng.set_omen(ui.s, "thaw")
-	for want in ["omen", ""]: # once and never again
-		ui.sight_at = ""
-		ui._first_sight()
-		assert(ui.overlay == ("term" if want != "" else "") and (want == "" or ui.term_id == want))
-		await process_frame
-		ui._close_overlay()
+	ui.sight_at = ""
+	ui._first_sight()
+	assert(ui.overlay == "") # the trail needs no page of its own
 	ui.s.silver = 100
-	ui.eng.open_shop(ui.s, false)
+	ui.eng.open_shop(ui.s)
 	ui.s.shop.okladOffer = {"oklad": Data.OKLADS.filter(func(o): return o.id == "torn_purse")[0], "price": 60, "sold": false}
 	ui._first_sight()
 	assert(ui.overlay == "term" and ui.term_id == "law")

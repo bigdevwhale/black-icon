@@ -33,13 +33,14 @@ Hold a card to read its effects. Tap its eye to compare both sides. Tap a status
 
 ## How it plays
 
-- **The candle** lights enemies from left to right. Enemies in the dark hide their moves and usually hit harder. Dim the candle to borrow energy from your next turn or spend health to brighten it.
-- **Face and Underside** are the two sides of a card. At 50 Murk your hand flips to the Underside. Drop below 50 to flip back.
+- **The goal** is to walk to the boss of each act and defeat it. In a fight, defeat every enemy before your health runs out.
+- **Murk is the one meter to watch.** Below 50 you play the Face of your cards. From 50 the hand flips to the Underside: cards are stronger, but enemies hit 3 harder and Murk keeps rising. At 100 a fit takes 10 health.
+- **The candle** shows your Murk and moves it. Once a turn, dim it on the Face (+1 energy, +20 Murk) or light it with blood on the Underside (−3 health, −20 Murk).
 - **Stitched cards** combine the effects of two cards and take up one slot. Preview the cost and suit bonus before stitching.
-- **The forecast** shows your health after the enemies act. Poison bypasses shield, while shield blocks fire. Hidden attacks make the outcome uncertain.
+- **The forecast** shows the enemy blow, your shield and your health after the enemies act. It is always exact: every enemy shows its next move.
 - **Four acts of different shape.** A forest with forks, two river banks, three halls of an ice cathedral, and a short road behind the icon. The whole act is on the map from the start.
 - **Six pilgrims** each have two starting decks, a passive bonus and a special skill.
-- **Six bosses** guard the first three acts. Another waits behind the icon. There are 21 talismans, omens, difficulty levels 0–5 and discoveries that stay between runs.
+- **Six bosses** guard the first three acts. Another waits behind the icon. There are 21 talismans, difficulty levels 0–5 and discoveries that stay between runs.
 
 ## Install
 

@@ -8,6 +8,25 @@ then close it like any HTML comment. A quiet release ends with "<!-- tg skip -->
 
 ## [Unreleased]
 
+## [0.5.0] - 2026-12-30
+
+Fewer rules, a clear goal. The game now asks you to watch one meter and one forecast.
+
+- **One meter.** Light is gone: the candle now simply shows your Murk. Below 50 you play the Face, from 50 the Underside.
+- **One candle button a turn.** Dim it on the Face for 1 energy, or light it with blood on the Underside to calm the Murk.
+- **Nothing is hidden.** Every enemy shows its next move, and the forecast on the right is always exact. It tells you how much shield you still need.
+- **The goal is on the screen**, both on the trail and in a fight.
+- **Removed:** light and dark zones, revealing a hidden enemy, the wager, omens and the crimson trail. Cards, seals and talismans that used Light now work with Murk. Ordinary fights pay more silver and enemies hit 1 weaker to keep the difficulty where it was.
+- A run saved in an earlier version continues under the new rules.
+
+`BlackIcon.apk` is for Android 7.0 or later (arm64). For 64-bit Windows, unpack `BlackIcon-windows.zip` and run `BlackIcon.exe`.
+
+<!-- tg
+Игра стала проще и понятнее: следите за одной шкалой Морока и прогнозом справа.
+Ходы врагов всегда видны, а прогноз подсказывает, сколько щита не хватает.
+Убрали Свет, ставку, знамения и красную тропу. Начатый поход продолжится по новым правилам.
+-->
+
 ## [0.4.1] - 2026-12-28
 
 Cards and combat tips are easier to read in Russian and English. The rules and balance are unchanged.
